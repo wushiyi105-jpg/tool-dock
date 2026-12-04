@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}AI 复核{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">MODEL REVIEW / EVIDENCE BOUND</p><h1>AI 复核</h1><p class="sub">判断、解释、生成、规划四项能力共用一套确认、预算和调用记录。</p></div><div class="actions"><a class="button primary" href="/app/ai/new">新建复核</a><a class="button quiet" href="/app/settings/ai">模型设置</a></div></div>
+{% if not tasks %}
+<div class="empty large"><h2>还没有复核任务</h2><p>先导入目录，保存模型配置，再选择一个版本和工具范围。任务确认前不会调用模型。</p><a class="button" href="/app/ai/new">新建复核</a></div>
+{% else %}
+<div class="table-wrap card"><table class="data-table roomy"><thead><tr><th>任务</th><th>目标</th><th>状态</th><th>模型调用</th><th>尝试</th><th></th></tr></thead><tbody>
+{% for task in tasks %}<tr><td><a class="strong-link" href="/app/ai/tasks/{{ task.id }}">{{ task.id }}</a><small>{{ task.revision_id }}</small></td><td>{{ task.goal[:100] }}{% if task.goal|length > 100 %}…{% endif %}</td><td><span class="badge">{{ task.status }}</span><small>{{ task.step }}</small></td><td>{{ task.model_successes }}/{{ task.model_attempts }}</td><td>{{ task.attempts }}/{{ task.max_attempts }}</td><td><a href="/app/ai/tasks/{{ task.id }}">查看</a></td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

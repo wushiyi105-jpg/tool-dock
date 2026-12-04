@@ -54,6 +54,37 @@ def init_db(path: Path = typer.Option(Path("data/tool_dock.db"), "--path")) -> N
     typer.echo(f"initialized {path}")
 
 
+@app.command("export-pack")
+def export_pack(
+    revision_id: str,
+    db: Path = typer.Option(Path("data/tool_dock.db"), "--db"),
+    task_id: str = typer.Option("", "--task"),
+    output: Path | None = typer.Option(None, "--output"),
+    format: str = typer.Option("json", "--format"),
+) -> None:
+    """Export a traceable integration pack for one catalog revision."""
+    from tool_dock.adapters.db import make_engine, make_session_factory
+    from tool_dock.adapters.store import SqlStore
+    from tool_dock.app.pack import build_pack, dumps as pack_json, pack_markdown
+
+    if format not in {"json", "md"}:
+        typer.echo("Format must be json or md", err=True)
+        raise typer.Exit(2)
+    if not db.exists():
+        typer.echo(f"Database not found: {db}", err=True)
+        raise typer.Exit(1)
+    store = SqlStore(make_session_factory(make_engine(db)))
+    try:
+        pack = build_pack(store, revision_id, task_id)
+    except KeyError as exc:
+        typer.echo(f"Revision or AI result not found: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    text = pack_json(pack) if format == "json" else pack_markdown(pack)
+    target = output or Path(f"tool-dock-pack-{revision_id}.{format}")
+    target.write_text(text, encoding="utf-8")
+    typer.echo(f"wrote {target}")
+
+
 @app.command("serve")
 def serve(
     host: str = typer.Option("127.0.0.1", "--host"),

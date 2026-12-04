@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0.dev0
+
+- Added BYOK model settings for Chat Completions-compatible services; keys are Fernet-encrypted at rest and only masked hints are rendered.
+- Added configuration fingerprints, confirmation-bound review tasks and config-change pause/reconfirmation.
+- Added judge, explain, generate and plan capabilities with bounded read-only tools over the confirmed catalog scope.
+- Added per-request model attempt records, call budget, total deadline, owner lease, cancellation, retry attempts and checkpoint recovery.
+- Added AI review pages: settings, task list, scope confirmation, task trace, judgments, explanations, generated onboarding notes and uncertainties.
+- Added JSON/Markdown integration-pack export with source/schema hashes, real HTTP/MCP evidence and model review; credentials and request headers are excluded.
+- Added `tool-dock export-pack` and AI behavior tests; local mock model is used in CI.
+
 ## 0.3.0.dev0
 
 - Added a bounded MCP Streamable HTTP client: initialize, notifications/initialized, paginated tools/list and confirmed tools/call.

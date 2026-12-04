@@ -8,8 +8,12 @@
     <h1>{{ revision.title }}</h1>
     <p class="sub"><span class="mono">{{ revision.id }}</span> · {{ revision.tool_count }} 个工具 · {{ revision.blocking_count }} 个阻断项</p>
   </div>
-  <div class="actions"><a class="button" href="/app/revisions/{{ revision.id }}/source">下载源文档</a><a class="button quiet" href="/app/connections/{{ connection.id }}">版本时间线</a></div>
+  <div class="actions"><a class="button" href="/app/ai/new?revision_id={{ revision.id }}">AI 复核</a><a class="button quiet" href="/app/catalogs/{{ revision.id }}/pack">接入包预览</a><a class="button quiet" href="/app/revisions/{{ revision.id }}/source">下载源文档</a><a class="button quiet" href="/app/connections/{{ connection.id }}">版本时间线</a></div>
 </div>
+
+{% if ai_result %}
+<div class="alert ok"><strong>已有模型复核</strong><span>任务 <span class="mono">{{ ai_result.task_id }}</span> 已完成；接入包会带上判断、解释、生成说明和逐次模型调用记录。</span></div>
+{% endif %}
 
 {% if revision.blocking_count %}
 <div class="alert warn"><strong>导出保持关闭</strong><span>该版本仍有 {{ revision.blocking_count }} 个阻断项。有效工具可以查看和构建请求，但不能把目录标记为可接入。</span></div>

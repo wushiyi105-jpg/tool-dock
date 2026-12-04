@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}新建 AI 复核{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/ai">AI 复核</a><span>/</span><span>新建</span></div>
+<div class="page-head"><div><p class="eyebrow">CONFIRMATION FIRST</p><h1>新建 AI 复核</h1><p class="sub">模型只读取你勾选的目录版本和工具；确认页会绑定配置指纹与 schema 哈希。</p></div><div class="actions"><a class="button quiet" href="/app/settings/ai">模型设置</a></div></div>
+
+{% if error %}<div class="alert error"><strong>不能预览</strong><span>{{ error }}</span></div>{% endif %}
+{% if not options %}<div class="empty large"><h2>还没有目录版本</h2><p>先导入 OpenAPI 目录或发现一个 MCP 服务，再让模型做接入复核。</p><a class="button" href="/app/connections/new">导入契约</a></div>{% else %}
+<div class="two-col">
+  <section class="card">
+    <form method="post" action="/app/ai/preview">
+      <label class="field"><span>目录版本</span><select name="revision_id" onchange="location.href='/app/ai/new?revision_id='+encodeURIComponent(this.value)">
+        {% for item in options %}<option value="{{ item.revision.id }}" {{ 'selected' if selected and item.revision.id == selected.revision.id else '' }}>{{ item.connection.name }} · v{{ item.revision.version }} · {{ item.revision.title }}</option>{% endfor %}
+      </select></label>
+      <label class="field"><span>要接入什么、给谁用</span><textarea name="goal" rows="4" maxlength="2000" placeholder="例如：把订单查询与创建工具接给客服智能体，先判断哪些工具可直接用，哪些必须人工确认。">{{ goal }}</textarea><small>目标会写进确认页和任务记录；最多 2000 字。</small></label>
+      <div class="field"><span>工具范围</span><small>只勾选本次允许模型读取的契约。后续只读工具也限定在这个范围。</small></div>
+      <div class="scope-list">
+        {% for tool in contracts %}
+        <label class="scope-row"><input type="checkbox" name="scope" value="{{ tool.id }}" {{ 'checked' if tool.id in selected_scope else '' }}><span><strong>{{ tool.name }}</strong><small>{{ tool.method }} {{ tool.path }} · {{ tool.side_effect }} · schema {{ tool.schema_sha256[:10] }}…</small></span></label>
+        {% endfor %}
+      </div>
+      <div class="actions"><button class="button primary" type="submit">预览确认页</button><a class="button quiet" href="/app/ai">取消</a></div>
+    </form>
+  </section>
+  <aside class="stack">
+    <section class="card"><p class="eyebrow">CURRENT MODEL</p><h3>{{ config.model if config.configured else '尚未配置模型' }}</h3><p class="muted mono">{{ config.endpoint or '先保存模型地址与模型名' }}</p><dl class="facts"><dt>Key</dt><dd>{{ config.key_hint or '未保存' }}</dd><dt>指纹</dt><dd class="mono">{{ config.fingerprint[:16] if config.fingerprint else '—' }}…</dd><dt>模式</dt><dd>{{ config.mode }}</dd></dl><a class="button small quiet" href="/app/settings/ai">修改模型设置</a></section>
+    <section class="card"><p class="eyebrow">WHAT THE MODEL SEES</p><p class="muted">目录名、版本、schema、副作用声明、来源指针和真实测试/调用记录。不会看到 Authorization、Cookie、X-API-Key 的明文。</p></section>
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}确认 AI 复核范围{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/ai">AI 复核</a><span>/</span><span>确认范围</span></div>
+<div class="page-head"><div><p class="eyebrow">BOUND TO ONE MODEL CONFIG</p><h1>确认 AI 复核范围</h1><p class="sub">确认后才会创建任务。模型配置、目录版本或工具范围任一变化，都需要重新确认。</p></div></div>
+
+{% if error %}<div class="alert error"><strong>需要重新确认</strong><span>{{ error }}</span></div>{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <dl class="facts">
+      <dt>目录</dt><dd>{{ connection.name }} · v{{ revision.version }} · {{ revision.title }}</dd>
+      <dt>源 SHA-256</dt><dd class="mono">{{ revision.source_sha256 }}</dd>
+      <dt>目标</dt><dd>{{ confirmation.goal }}</dd>
+      <dt>模型</dt><dd>{{ config.model }} <span class="muted">{{ config.base_url }}</span></dd>
+      <dt>Key</dt><dd>{{ config.key_hint or '模拟模式无需 Key' }}</dd>
+      <dt>配置指纹</dt><dd class="mono">{{ confirmation.config_fingerprint[:20] }}…</dd>
+      <dt>确认过期</dt><dd>{{ confirmation.expires_at }}</dd>
+    </dl>
+    <h3>本次允许读取的工具</h3>
+    <div class="table-wrap">
+      <table class="data-table"><thead><tr><th>工具</th><th>方法 / 路径</th><th>副作用</th><th>Schema</th></tr></thead><tbody>
+      {% for tool in contracts %}<tr><td><strong>{{ tool.name }}</strong><small>{{ tool.id }}</small></td><td><span class="method {{ tool.method|lower }}">{{ tool.method }}</span> <code class="path">{{ tool.path }}</code></td><td><span class="risk {{ tool.side_effect }}">{{ tool.side_effect }}</span></td><td class="mono muted">{{ tool.schema_sha256[:10] }}…</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <form method="post" action="/app/ai/confirm/{{ confirmation.id }}">
+      <input type="hidden" name="page_fingerprint" value="{{ config_fingerprint }}">
+      <div class="actions"><button class="button primary" type="submit">确认并创建任务</button><a class="button quiet" href="/app/ai/new?revision_id={{ revision.id }}">返回修改</a></div>
+    </form>
+  </section>
+  <aside class="stack">
+    <section class="card"><p class="eyebrow">READ-ONLY TOOLS</p><h3>模型可调用</h3><p class="muted">list_contracts、read_schema、resolve_pointer、validate_arguments、read_test_run、read_mcp_call、compare_contract_versions、draft_request、finish。全部只读。</p></section>
+    <section class="card"><p class="eyebrow">BUDGET</p><p class="muted">单任务最多 8 次模型调用、600 秒总截止、3 次执行尝试；每次调用单独记账，失败也保留记录。</p></section>
+    <section class="card"><p class="eyebrow">NOT INCLUDED</p><p class="muted">确认不会发送外部 HTTP 或 MCP 请求，也不会把数据库里的业务凭据发给模型。</p></section>
+  </aside>
+</div>
+{% endblock %}

@@ -8,7 +8,10 @@ from pathlib import Path
 
 from tool_dock.adapters.db import create_all, make_engine, make_session_factory
 from tool_dock.adapters.mcp_http import McpHttpTransport
+from tool_dock.adapters.model_http import MockModel
+from tool_dock.adapters.security import SecretBox
 from tool_dock.adapters.store import SqlStore
+from tool_dock.app.ai import AiService
 from tool_dock.app.importer import CatalogImporter
 from tool_dock.app.mcp import McpService
 from tool_dock.app.runs import HttpxTransport, RunService
@@ -44,6 +47,17 @@ def main() -> None:
     mcp_contract = next(store.get_contract(item["id"]) for item in store.list_contracts(discovered.revision["id"])
                         if item["name"] == "echo_message")
     mcp_call = mcp.call(mcp_contract, {"message": "hello from Tool Dock"})
+    ai = AiService(store, SecretBox("", ARTIFACTS), MockModel(), model_mode="mock")
+    ai.save_config("http://127.0.0.1:8765/v1", "mock-review", "")
+    tool_ids = [item["id"] for item in store.list_contracts(revision["id"])]
+    confirmation = ai.create_confirmation(
+        revision["id"], "把订单 API 接给客服智能体：判断哪些工具可直接用，哪些必须人工确认，并生成带来源的接入说明。",
+        tool_ids,
+    )
+    task = ai.confirm(confirmation["id"], ai.config_fingerprint())
+    ai.run(task["id"])
+    completed = store.get_ai_task(task["id"])
+    result = store.get_ai_result_for_task(task["id"])
     payload = {
         "connection_id": first.connection["id"],
         "revision_v1": first.revision["id"],
@@ -58,6 +72,10 @@ def main() -> None:
         "mcp_contract_id": mcp_contract["id"],
         "mcp_call_id": mcp_call["id"],
         "mcp_result_state": mcp_call["result_state"],
+        "ai_task_id": task["id"],
+        "ai_status": completed["status"] if completed else "missing",
+        "ai_result_id": result["id"] if result else "",
+        "ai_call_count": len(store.list_ai_model_calls(task["id"])),
     }
     (ARTIFACTS / "demo.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(payload, ensure_ascii=False))

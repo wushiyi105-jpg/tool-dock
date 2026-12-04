@@ -1,6 +1,40 @@
 {% extends "base.html" %}
 {% block title %}模型设置{% endblock %}
 {% block content %}
-<div class="page-head"><div><p class="eyebrow">BYOK / NOT YET CONNECTED</p><h1>模型设置</h1><p class="sub">本页是能力边界说明，不是已接入的模型表单。</p></div></div>
-<div class="empty large"><p class="eyebrow">PENDING</p><h2>模型复核层尚未接入</h2><p>当前版本只做契约、请求和真实 HTTP 测试。BYOK 加密保存、连接测试、判断/解释/生成/规划和可恢复任务将在下一阶段接入；在此之前不显示假开关或假成功。</p><a class="button" href="/app">返回工作区</a></div>
+<div class="crumbs"><a href="/app/settings">设置</a><span>/</span><span>模型与 Key</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">BYOK / ENCRYPTED AT REST</p><h1>模型与 Key</h1><p class="sub">兼容 Chat Completions 的服务即可。Key 由服务端加密保存，页面只显示掩码。</p></div>
+  <div class="actions"><a class="button quiet" href="/app/ai">AI 复核任务</a></div>
+</div>
+
+{% if notice %}<div class="alert ok"><strong>已处理</strong><span>{{ notice }}</span></div>{% endif %}
+{% if error %}<div class="alert error"><strong>未保存</strong><span>{{ error }}</span></div>{% endif %}
+
+<div class="two-col">
+  <section class="card form-card">
+    <div class="card-head"><div><p class="eyebrow">CURRENT DESTINATION</p><h2>{{ ai_config.model if ai_config.configured else '尚未配置模型' }}</h2></div><span class="badge {{ 'ok' if ai_config.verified_at else 'subtle' }}">{{ '已验证' if ai_config.verified_at else '未验证' }}</span></div>
+    <dl class="facts">
+      <dt>API 地址</dt><dd class="mono">{{ ai_config.base_url or '—' }}</dd>
+      <dt>请求端点</dt><dd class="mono">{{ ai_config.endpoint or '—' }}</dd>
+      <dt>Key</dt><dd>{{ ai_config.key_hint or '未保存' }}</dd>
+      <dt>配置指纹</dt><dd class="mono">{{ ai_config.fingerprint[:16] if ai_config.fingerprint else '—' }}…</dd>
+      <dt>运行模式</dt><dd>{{ model_mode }}</dd>
+    </dl>
+    <form method="post" action="/app/settings/ai">
+      <label class="field"><span>API 地址</span><input name="base_url" value="{{ ai_config.base_url }}" placeholder="https://api.example.com/v1" autocomplete="off"><small>填写到版本前缀；服务端会请求 /chat/completions。</small></label>
+      <label class="field"><span>模型名</span><input name="model" value="{{ ai_config.model }}" placeholder="your-model-name" autocomplete="off"></label>
+      <label class="field"><span>API Key</span><input name="api_key" type="password" autocomplete="new-password" placeholder="{{ '留空则保留现有 Key' if ai_config.has_key else '输入你的 Key' }}"><small>保存后只显示掩码；替换时输入新 Key，删除用下方单独动作。</small></label>
+      <div class="actions"><button class="button primary" type="submit">保存配置</button><span class="muted small">保存不会自动发起外部请求。</span></div>
+    </form>
+    <div class="actions">
+      <form method="post" action="/app/settings/ai/test"><button class="button" type="submit">主动测试连接</button></form>
+      <form method="post" action="/app/settings/ai/delete"><button class="button quiet" type="submit">删除已保存配置</button></form>
+    </div>
+  </section>
+  <aside class="stack">
+    <section class="card"><p class="eyebrow">SCOPE</p><h3>发送范围</h3><p class="muted">每次任务在确认页绑定目录版本、schema 哈希、所选工具和配置指纹。配置变化后旧确认返回 409，必须重新确认。业务凭据不会进入模型上下文。</p></section>
+    <section class="card"><p class="eyebrow">BOUNDARY</p><h3>模型不做的事</h3><p class="muted">模型只做判断、解释、生成和规划；真实 HTTP/MCP 调用仍走独立的预览与人工确认入口。静态 schema 或模型结论都不能冒充真实测试。</p></section>
+    <section class="card"><p class="eyebrow">CI</p><p class="muted">CI 使用本地模拟模型，不请求真实供应商。真实模型质量必须由你用自己的 Key 验证。</p></section>
+  </aside>
+</div>
 {% endblock %}

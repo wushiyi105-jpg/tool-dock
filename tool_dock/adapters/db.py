@@ -8,7 +8,9 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Column,
+    Float,
     ForeignKey,
     Integer,
     MetaData,
@@ -143,6 +145,82 @@ class McpCallRow(Base):
     response_text = Column(Text, nullable=False, default="")
     validation = Column(JSON, nullable=False, default=dict)
     error = Column(Text, nullable=False, default="")
+    created_at = Column(String(40), nullable=False, default=now_iso)
+
+
+class AiConfigRow(Base):
+    __tablename__ = "ai_configs"
+
+    id = Column(String(20), primary_key=True, default="local")
+    base_url = Column(Text, nullable=False, default="")
+    model = Column(String(160), nullable=False, default="")
+    encrypted_key = Column(Text, nullable=False, default="")
+    key_hint = Column(String(40), nullable=False, default="")
+    verified_at = Column(String(40), nullable=False, default="")
+    updated_at = Column(String(40), nullable=False, default=now_iso)
+
+
+class AiConfirmationRow(Base):
+    __tablename__ = "ai_confirmations"
+
+    id = Column(String(32), primary_key=True)
+    revision_id = Column(String(32), ForeignKey("spec_revisions.id"), nullable=False, index=True)
+    goal = Column(Text, nullable=False)
+    scope = Column(JSON, nullable=False, default=list)
+    config_fingerprint = Column(String(64), nullable=False)
+    expires_at = Column(Float, nullable=False)
+    used = Column(Boolean, nullable=False, default=False)
+    task_id = Column(String(40), nullable=False, default="")
+    created_at = Column(String(40), nullable=False, default=now_iso)
+
+
+class AiTaskRow(Base):
+    __tablename__ = "ai_tasks"
+
+    id = Column(String(40), primary_key=True)
+    revision_id = Column(String(32), ForeignKey("spec_revisions.id"), nullable=False, index=True)
+    goal = Column(Text, nullable=False)
+    scope = Column(JSON, nullable=False, default=list)
+    status = Column(String(24), nullable=False, default="queued")
+    step = Column(String(80), nullable=False, default="queued")
+    attempts = Column(Integer, nullable=False, default=0)
+    max_attempts = Column(Integer, nullable=False, default=3)
+    config_fingerprint = Column(String(64), nullable=False, default="")
+    model_attempts = Column(Integer, nullable=False, default=0)
+    model_successes = Column(Integer, nullable=False, default=0)
+    deadline_at = Column(Float, nullable=False, default=0.0)
+    lease_owner = Column(String(64), nullable=False, default="")
+    lease_until = Column(Float, nullable=False, default=0.0)
+    cancel_requested = Column(Boolean, nullable=False, default=False)
+    checkpoint = Column(JSON, nullable=False, default=dict)
+    result_id = Column(String(40), nullable=False, default="")
+    error = Column(Text, nullable=False, default="")
+    created_at = Column(String(40), nullable=False, default=now_iso)
+    updated_at = Column(String(40), nullable=False, default=now_iso)
+
+
+class AiResultRow(Base):
+    __tablename__ = "ai_results"
+
+    id = Column(String(40), primary_key=True)
+    task_id = Column(String(40), ForeignKey("ai_tasks.id"), nullable=False, unique=True)
+    revision_id = Column(String(32), ForeignKey("spec_revisions.id"), nullable=False, index=True)
+    config_summary = Column(JSON, nullable=False, default=dict)
+    result = Column(JSON, nullable=False, default=dict)
+    created_at = Column(String(40), nullable=False, default=now_iso)
+
+
+class AiModelCallRow(Base):
+    __tablename__ = "ai_model_calls"
+
+    id = Column(String(40), primary_key=True)
+    task_id = Column(String(40), ForeignKey("ai_tasks.id"), nullable=False, index=True)
+    capability = Column(String(24), nullable=False)
+    request_json = Column(Text, nullable=False, default="{}")
+    response_json = Column(Text, nullable=False, default="{}")
+    error = Column(Text, nullable=False, default="")
+    success = Column(Boolean, nullable=False, default=True)
+    duration_ms = Column(Integer, nullable=False, default=0)
     created_at = Column(String(40), nullable=False, default=now_iso)
 
 

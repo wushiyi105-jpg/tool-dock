@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}接入包预览{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/catalogs/{{ pack.revision.id }}">{{ pack.revision.title }}</a><span>/</span><span>接入包</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">PACK / {{ pack.status|upper }}</p><h1>接入包预览</h1><p class="sub">{{ pack.tools|length }} 个工具 · {{ pack.test_evidence|length }} 条 HTTP 测试 · {{ pack.mcp_evidence|length }} 条 MCP 调用 · 源 <span class="mono">{{ pack.revision.source_sha256[:16] }}…</span></p></div>
+  <div class="actions"><a class="button primary" href="/app/catalogs/{{ pack.revision.id }}/pack.json{% if pack.model_review %}?task_id={{ pack.model_review.task_id }}{% endif %}">下载 JSON</a><a class="button" href="/app/catalogs/{{ pack.revision.id }}/pack.md{% if pack.model_review %}?task_id={{ pack.model_review.task_id }}{% endif %}">下载 Markdown</a></div>
+</div>
+{% if pack.status == 'blocked' %}<div class="alert error"><strong>仍有阻断项</strong><span>该版本有 {{ pack.revision.blocking_count }} 个阻断项，接入包保留这些缺口，不应标为可交付。</span></div>{% endif %}
+<div class="two-col">
+  <section class="card"><pre class="code-block pack-markdown">{{ markdown }}</pre></section>
+  <aside class="stack">
+    <section class="card"><p class="eyebrow">TRACE</p><h3>来源绑定</h3><dl class="facts"><dt>版本</dt><dd>v{{ pack.revision.version }}</dd><dt>源哈希</dt><dd class="mono">{{ pack.revision.source_sha256 }}</dd><dt>连接</dt><dd>{{ pack.connection.name }}</dd><dt>生成</dt><dd>{{ pack.generated_at }}</dd></dl></section>
+    <section class="card"><p class="eyebrow">UNKNOWNS</p><h3>待核实</h3><ul>{% for item in pack.uncertainties %}<li>{{ item }}</li>{% else %}<li class="muted">无</li>{% endfor %}</ul></section>
+    <section class="card"><p class="eyebrow">BOUNDARY</p><ul>{% for item in pack.boundaries %}<li>{{ item }}</li>{% endfor %}</ul></section>
+  </aside>
+</div>
+{% endblock %}

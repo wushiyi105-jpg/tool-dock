@@ -1,6 +1,6 @@
 # Build status
 
-版本 0.3.0.dev0。状态：在 0.2.0 的版本化目录、schema 详情、请求构建、预览、受控 HTTP 测试与响应校验之上，新增 MCP Streamable HTTP 的 initialize、tools/list、tools/call、版本化发现与独立调用记录；远端 CI 结果待本次提交后核对。不是整款完成或验收通过。
+版本 0.4.0.dev0。状态：在 0.3.0 的版本化目录、受控 HTTP 测试与 MCP 在线发现/调用之上，新增 BYOK 模型设置、判断/解释/生成/规划四项模型能力、确认/租约/预算/恢复与带来源的接入包导出；0.4 远端 CI 结果待本次提交后核对。不是整款完成或验收通过。
 
 ## 当前实现
 
@@ -16,12 +16,18 @@
 - MCP 工具发现：工具名/inputSchema/outputSchema 校验，annotations 推断副作用并保留来源；连接与发现清单版本化，同哈希去重。
 - MCP 受控调用：参数按 inputSchema 校验，预览页绑定参数哈希，勾选确认后才发 tools/call；结果校验 outputSchema，凭据不落库。
 - FastAPI/Jinja 工作台新增 MCP 服务、工具、参数预览、确认执行与调用结果页面。
+- BYOK 模型设置：Chat Completions 兼容地址、模型名和 Key；Key 以 Fernet 加密落库，只显示掩码；配置指纹绑定确认页与任务，配置变化后暂停并重新确认。
+- 四项模型能力：判断接入缺口、解释字段/响应、生成智能体工具描述/接入说明/回归场景、规划只读工具调用；只读工具限定确认范围，工具错误作为 observation 反馈规划器。
+- 模型任务：确认记录、owner 租约、逐请求 attempt（失败也记账）、8 次调用预算、600 秒总截止、取消、失败/暂停恢复和唯一结果记录。
+- 接入包：JSON/Markdown 导出源版本哈希、schema 哈希、真实 HTTP/MCP 证据、模型复核和待核实项；不导出凭据或请求头。
 - 真实 1280/768/390/360 页面截图脚本与 CI UI job。
 
 ## 边界
 
 - 没有真实第三方模型 Key、真实模型质量、真实用户试用或整款验收。
-- MCP stdio 服务、OAuth 授权流、工具列表变更订阅、BYOK 判断/解释/生成/规划、接入包导出尚未实现。
+- MCP stdio 服务、OAuth 授权流、工具列表变更订阅、服务端推送订阅尚未实现。
+- 模型只支持 Chat Completions 兼容协议；没有跨供应商自动路由、真实模型质量评估或成本预测。
+- 模型只读已确认范围，不自动发送真实 HTTP/MCP 请求；接入包是本地导出，不含凭据，也没有 tag/Release。
 - MCP 只支持 Streamable HTTP 的单次 JSON-RPC 交换；SSE 只解析与当前请求匹配的响应，不实现服务端推送订阅。
 - CLI 的 MCP tools/list 形状不是在线 MCP 服务；HTTP 200 与 outputSchema 通过都不等于业务正确。
 - 本机单用户、默认 localhost；公网团队模式需要另补认证与隔离。
@@ -32,8 +38,11 @@
 - CI 会跑 Python 3.10/3.12 的 Ruff、空库 Alembic、pytest、CLI 导出，以及独立 UI job 的 mock API + 真实 Uvicorn/Playwright。
 - 0.2.0.dev0 的 CI [47293927831](https://github.com/wushiyi105-jpg/tool-dock/actions/runs/47293927831)：`contracts (3.10)`、`contracts (3.12)` 各 `39 passed`，`ui-evidence` success；前一版 CI `47293663118` 的 3 个失败已由测试改为注入 DNS、回环地址构造，不再依赖公网域名解析。
 - 0.2.0 的 UI job 用真实 mock API、真实 Uvicorn 和 Playwright 跑 7 个页面 × 1280/768/390/360，共 28 张截图。
-- 0.3.0.dev0 新增 `tests/test_mcp.py`，覆盖分页发现、版本去重、JSON/SSE、参数校验、工具错误、重定向拒绝、非法 schema 和 Web 预览确认执行；本地只做静态检查、空库迁移、mock Web 冒烟和四档截图，正式以本次远端 CI 为准。
-- 0.3.0 的 UI job 预计覆盖 11 个页面 × 四档，共 44 张；只证明页面可达、无横向溢出、无 pageerror，不等同业务正确或验收通过。
+- 0.3.0.dev0 新增 `tests/test_mcp.py`，覆盖分页发现、版本去重、JSON/SSE、参数校验、工具错误、重定向拒绝、非法 schema 和 Web 预览确认执行；本地只做静态检查、空库迁移、mock Web 冒烟和四档截图。
+- 0.3.0.dev0 的 CI [47298893258](https://github.com/wushiyi105-jpg/tool-dock/actions/runs/47298893258)：`contracts (3.10)`、`contracts (3.12)` 各 `45 passed`，`ui-evidence` success。前一版 CI `47298573933` 唯一失败是测试断言未考虑 Jinja 自动转义，页面本身 200；已改为断言渲染后的参数值，产品代码未动。
+- 0.3.0 的 UI job 覆盖 11 个页面 × 四档，共 44 张；只证明页面可达、无横向溢出、无 pageerror，不等同业务正确或验收通过。
+- 0.4.0.dev0 新增 `tests/test_ai.py`，覆盖 BYOK 加密/掩码、配置变化拒绝旧确认、四项能力与证据、工具错误改选动作、预算耗尽、配置变化暂停与重新确认、取消和 Web 导出流程；本地只做静态检查、空库迁移、mock Web/服务冒烟和四档截图。
+- 0.4.0 的 UI job 覆盖 16 个页面 × 四档，共 64 张；0.4 远端 CI 结果待本次提交后核对。
 
 ## 历史基础
 

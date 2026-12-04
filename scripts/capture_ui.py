@@ -30,6 +30,11 @@ def main() -> None:
         ("mcp-tool", f"/app/mcp/contracts/{data['mcp_contract_id']}"),
         ("mcp-call", f"/app/mcp/contracts/{data['mcp_contract_id']}/call"),
         ("mcp-run", f"/app/mcp/calls/{data['mcp_call_id']}"),
+        ("ai-settings", "/app/settings/ai"),
+        ("ai", "/app/ai"),
+        ("ai-new", "/app/ai/new"),
+        ("ai-task", f"/app/ai/tasks/{data['ai_task_id']}"),
+        ("pack", f"/app/catalogs/{data['revision_id']}/pack?task_id={data['ai_task_id']}"),
     ]
     report = []
     with sync_playwright() as playwright:

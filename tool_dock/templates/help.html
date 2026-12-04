@@ -7,8 +7,11 @@
   <section class="card"><h2>请求失败</h2><p>检查基础地址、路径参数、查询编码与目标主机。本机/私有地址只有在显式开启本地测试时才允许；云元数据地址始终拒绝。</p></section>
   <section class="card"><h2>响应校验</h2><p>`no_schema` 表示源文档没有声明 2xx JSON schema，不代表响应正确。`fail` 会列出具体 JSON 路径。</p></section>
   <section class="card"><h2>MCP 调用</h2><p>发现只执行 initialize 与 tools/list。调用先按 inputSchema 校验，预览会绑定参数哈希，勾选确认后才发 tools/call。重定向、非 http(s)、私有地址和非法工具 schema 会被拒绝。</p></section>
-  <section class="card"><h2>数据与恢复</h2><p>数据保存在本机 SQLite。旧版本、旧请求、旧测试和旧 MCP 调用通过稳定 ID 回访；同一来源哈希不会重复建版本。</p></section>
-  <section class="card"><h2>未实现</h2><p>MCP stdio 服务、OAuth 授权流、模型判断/解释/生成/规划、接入包导出尚未完成。CLI 导出的 MCP tools/list 形状不是在线 MCP 服务。</p></section>
+  <section class="card"><h2>模型设置</h2><p>只支持 Chat Completions 兼容地址。Key 加密落库，页面只显示掩码；保存不会自动发请求。配置变化会让旧确认 409，并暂停正在跑的任务。</p></section>
+  <section class="card"><h2>AI 复核</h2><p>先选目录版本、目标和工具范围，确认页绑定配置指纹与 schema 哈希。模型只读已确认范围；工具错误会作为观察反馈规划器。单任务默认 8 次模型调用、600 秒总截止、3 次尝试。</p></section>
+  <section class="card"><h2>接入包</h2><p>JSON/Markdown 带源哈希、schema 哈希、真实 HTTP/MCP 证据、模型结论和待核实项。模型结论不是测试结果，接入包也不含凭据或请求头。</p></section>
+  <section class="card"><h2>数据与恢复</h2><p>数据保存在本机 SQLite。旧版本、旧请求、旧测试和旧 MCP 调用通过稳定 ID 回访；同一来源哈希不会重复建版本。失败/暂停任务可在尝试次数内从检查点恢复。</p></section>
+  <section class="card"><h2>未实现</h2><p>MCP stdio 服务、OAuth 授权流、服务端推送订阅、真实模型质量评估和公网多人权限尚未完成。CLI 导出的 MCP tools/list 形状不是在线 MCP 服务。</p></section>
   <section class="card"><h2>联系</h2><p>罗之之 · 15071889700 · GitHub <a href="https://github.com/wushiyi105-jpg">wushiyi105-jpg</a></p></section>
 </div>
 {% endblock %}

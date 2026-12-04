@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}AI 任务 {{ task.id }}{% endblock %}
+{% block content %}
+{% set data = result.result if result else {} %}
+<div class="crumbs"><a href="/app/ai">AI 复核</a><span>/</span><span>{{ task.id }}</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">TASK / {{ task.status|upper }}</p><h1>AI 复核任务</h1><p class="sub"><span class="mono">{{ task.id }}</span> · {{ revision.title }} v{{ revision.version }}</p></div>
+  <div class="actions">
+    {% if result %}<a class="button" href="/app/ai/tasks/{{ task.id }}/export">下载接入包 JSON</a><a class="button quiet" href="/app/catalogs/{{ revision.id }}/pack?task_id={{ task.id }}">接入包预览</a>{% endif %}
+    {% if task.status in ['queued', 'running'] %}<form method="post" action="/app/ai/tasks/{{ task.id }}/cancel"><button class="button quiet" type="submit">取消任务</button></form>{% endif %}
+  </div>
+</div>
+
+{% if needs_reconfirmation %}<div class="alert warn"><strong>模型配置已变化</strong><span>任务已停在旧配置上，不会使用新配置继续。重新确认目的地、模型、来源和范围后才能继续。</span><form method="post" action="/app/ai/tasks/{{ task.id }}/reconfirm"><button class="button small" type="submit">重新确认配置</button></form></div>
+{% elif task.error %}<div class="alert error"><strong>{{ task.status }}</strong><span>{{ task.error }}</span></div>{% endif %}
+{% if can_resume %}<div class="alert warn"><strong>任务可以恢复</strong><span>已有检查点会保留；恢复会重新读取模型配置并重新占用租约。</span><form method="post" action="/app/ai/tasks/{{ task.id }}/resume"><button class="button small" type="submit">从检查点恢复</button></form></div>{% endif %}
+
+<div class="two-col">
+  <div class="stack">
+    <section class="card">
+      <div class="section-head tight"><div><p class="eyebrow">TARGET</p><h2>{{ task.goal }}</h2></div><span class="badge">{{ task.step }}</span></div>
+      <dl class="facts">
+        <dt>目录版本</dt><dd>{{ connection.name }} · v{{ revision.version }}（<span class="mono">{{ revision.id }}</span>）</dd>
+        <dt>源 SHA-256</dt><dd class="mono">{{ revision.source_sha256 }}</dd>
+        <dt>工具范围</dt><dd>{{ contracts|length }} 个：{% for tool in contracts %}{{ tool.name }}{% if not loop.last %}、{% endif %}{% endfor %}</dd>
+        <dt>模型</dt><dd>{{ config.model }} <span class="muted mono">{{ config.endpoint }}</span></dd>
+        <dt>配置指纹</dt><dd class="mono">{{ task.config_fingerprint[:20] }}…</dd>
+        <dt>调用预算</dt><dd>{{ task.model_successes }} 成功 / {{ task.model_attempts }} 次；尝试 {{ task.attempts }}/{{ task.max_attempts }}</dd>
+        <dt>截止 / 租约</dt><dd class="mono">{{ task.deadline_at }} / {{ task.lease_until }}</dd>
+      </dl>
+    </section>
+
+    <section class="card"><div class="section-head tight"><div><p class="eyebrow">PLAN TRACE</p><h2>规划与只读观察</h2></div></div>
+      {% if checkpoint.plan_trace %}
+      <div class="trace">
+        {% for step in checkpoint.plan_trace %}<div class="trace-row"><span class="badge">{{ step.round }}</span><div><strong>{{ step.action }}</strong><p>{{ step.reason }}</p><pre class="code-block">{{ step.args|pretty }}</pre></div></div>{% endfor %}
+      </div>
+      {% else %}<p class="muted">尚无规划记录。</p>{% endif %}
+      {% if checkpoint.observations %}
+      <h3>工具观察</h3>
+      {% for item in checkpoint.observations %}<details class="obs" {{ 'open' if loop.first else '' }}><summary><span class="badge {{ 'ok' if item.ok else 'warn' }}">{{ '成功' if item.ok else '错误' }}</span> <strong>{{ item.tool }}</strong> <span class="muted">{{ item.args|pretty }}</span></summary>{% if item.error %}<div class="alert error">{{ item.error }}</div>{% endif %}<pre class="code-block">{{ item.result }}</pre></details>{% endfor %}
+      {% endif %}
+    </section>
+
+    {% if data %}
+    <section class="card"><div class="section-head tight"><div><p class="eyebrow">JUDGE</p><h2>接入判断</h2></div></div>
+      <div class="card-list">
+      {% for item in data.judgments %}<article class="empty compact"><p class="eyebrow">{{ item.priority|upper }} · {{ item.verdict }}</p><h3>{{ item.contract_id }}</h3><p>{{ item.gap }}</p><p class="muted">{{ item.reason }}</p>{% for ref in item.evidence %}<code>{{ ref.kind }} {{ ref.id }} {{ ref.pointer }}</code>{% endfor %}</article>{% endfor %}
+      </div>
+    </section>
+
+    <section class="card"><div class="section-head tight"><div><p class="eyebrow">EXPLAIN</p><h2>字段与响应解释</h2></div></div>
+      {% for item in data.explanations %}<div class="explain"><h3>{{ item.question }}</h3><p>{{ item.answer }}</p><small>{{ item.contract_id }} · {{ item.confidence }}</small>{% for ref in item.evidence %}<code>{{ ref.kind }} {{ ref.id }} {{ ref.pointer }}</code>{% endfor %}</div>{% endfor %}
+    </section>
+
+    <section class="card"><div class="section-head tight"><div><p class="eyebrow">GENERATE</p><h2>{{ data.generated.title or '接入说明' }}</h2></div></div>
+      <p>{{ data.generated.summary }}</p>
+      {% for section in data.generated.sections %}<h3>{{ section.heading }}</h3><p>{{ section.body }}</p>{% for ref in section.refs %}<code>{{ ref.kind }} {{ ref.id }} {{ ref.pointer }}</code>{% endfor %}{% endfor %}
+      <h3>回归场景</h3><ul>{% for case in data.generated.regression_cases %}<li>{{ case }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="stack">
+    <section class="card"><p class="eyebrow">MODEL CALLS</p><h3>逐次记录</h3>
+      {% if calls %}<div class="call-list">{% for call in calls %}<div><span class="badge {{ 'ok' if call.success else 'warn' }}">{{ '成功' if call.success else '失败' }}</span> <strong>{{ call.capability }}</strong><small>{{ call.duration_ms }} ms · {{ call.created_at }}</small>{% if call.error %}<p class="muted">{{ call.error }}</p>{% endif %}</div>{% endfor %}</div>{% else %}<p class="muted">尚无模型调用。</p>{% endif %}
+    </section>
+    <section class="card"><p class="eyebrow">UNCERTAINTIES</p><h3>待核实</h3><ul>{% for item in data.get('uncertainties', []) %}<li>{{ item }}</li>{% else %}<li class="muted">尚无记录。</li>{% endfor %}</ul></section>
+    <section class="card"><p class="eyebrow">BOUNDARY</p><p class="muted">模型结论不是测试结果。真实 HTTP/MCP 证据和副作用确认仍需分别保留。</p></section>
+  </aside>
+</div>
+{% endblock %}

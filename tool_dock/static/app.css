@@ -291,3 +291,39 @@ pre.code-block code { color: inherit; }
   .card { padding: 15px; }
   .brand strong { font-size: 15px; }
 }
+
+/* --- AI review ------------------------------------------------------- */
+.notice { border: 1px solid var(--line); background: #f7f9fc; border-radius: 10px; padding: 11px 14px; font-size: 13px; }
+.notice.error { border-color: #f3c3bd; background: var(--red-soft); color: #7a1a13; }
+.alert form { margin-top: 8px; }
+.scope-list { display: flex; flex-direction: column; gap: 7px; max-height: 380px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; padding: 8px; background: #fbfcfe; }
+.scope-row { display: flex; gap: 9px; align-items: flex-start; padding: 8px; border-radius: 7px; font-size: 12px; }
+.scope-row:hover { background: #f1f5fb; }
+.scope-row input { margin-top: 3px; }
+.scope-row span { min-width: 0; }
+.scope-row small { display: block; color: var(--muted); font-size: 10.5px; overflow-wrap: anywhere; }
+.trace { display: flex; flex-direction: column; gap: 10px; }
+.trace-row { display: flex; gap: 10px; align-items: flex-start; }
+.trace-row > div { min-width: 0; flex: 1; }
+.trace-row p { margin: 2px 0 6px; font-size: 12px; color: var(--muted); }
+.trace-row pre { max-height: 160px; }
+.obs { border-top: 1px solid var(--line); padding: 9px 0; }
+.obs summary { cursor: pointer; font-size: 12px; overflow-wrap: anywhere; }
+.obs pre { max-height: 240px; }
+.explain { border-top: 1px solid var(--line); padding: 12px 0; }
+.explain:first-of-type { border-top: 0; }
+.explain h3 { font-size: 15px; margin-bottom: 5px; }
+.explain code, .card > code { display: block; margin-top: 5px; font-size: 10.5px; color: var(--muted); overflow-wrap: anywhere; }
+.call-list { display: flex; flex-direction: column; gap: 10px; }
+.call-list > div { border-top: 1px solid var(--line); padding-top: 9px; }
+.call-list > div:first-child { border-top: 0; padding-top: 0; }
+.call-list small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 3px; }
+.pack-markdown { max-height: 72vh !important; white-space: pre-wrap; font-size: 11.5px; line-height: 1.55; }
+.badge.ok { background: var(--green-soft); color: #067647; }
+.badge.warn { background: var(--orange-soft); color: #a15c00; }
+@media (max-width: 680px) {
+  .trace-row { flex-direction: column; }
+  .scope-list { max-height: none; }
+}
+.card p.mono, .facts dd { overflow-wrap: anywhere; word-break: break-word; }
+.data-table td:last-child { white-space: nowrap; }

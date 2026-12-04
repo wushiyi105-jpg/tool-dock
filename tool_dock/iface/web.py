@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -16,10 +17,15 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from tool_dock import __version__
 from tool_dock.adapters.db import create_all, make_engine, make_session_factory
 from tool_dock.adapters.mcp_http import McpHttpTransport
+from tool_dock.adapters.model_http import build_model
+from tool_dock.adapters.security import SecretBox
 from tool_dock.adapters.store import SqlStore
+from tool_dock.app.ai import AiService
 from tool_dock.app.importer import CatalogImporter
 from tool_dock.app.mcp import McpService
+from tool_dock.app.pack import build_pack, dumps as pack_json, pack_markdown
 from tool_dock.app.runs import HttpxTransport, RunService
+from tool_dock.domain.ai import AiConfigError, AiTaskConflict
 from tool_dock.domain.canonical import canonical_hash
 from tool_dock.domain.catalog import ContractError
 from tool_dock.domain.mcp import McpArgumentError, McpError, validate_arguments
@@ -51,13 +57,17 @@ def create_app(
     transport: Any | None = None,
     store: SqlStore | None = None,
     mcp_transport: Any | None = None,
+    model: Any | None = None,
+    model_mode: str | None = None,
+    data_dir: str | Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Tool Dock", version=__version__, docs_url=None, redoc_url=None)
+    path = Path(db_path or os.environ.get("TOOL_DOCK_DB", "data/tool_dock.db"))
     if store is None:
-        path = Path(db_path or os.environ.get("TOOL_DOCK_DB", "data/tool_dock.db"))
         engine = make_engine(path)
         create_all(engine)
         store = SqlStore(make_session_factory(engine))
+    ai_data_dir = Path(data_dir or os.environ.get("TOOL_DOCK_DATA_DIR", str(path.parent)))
     app.state.store = store
     app.state.importer = CatalogImporter(store)
     if transport is not None and not hasattr(transport, "send"):
@@ -66,6 +76,16 @@ def create_app(
     if mcp_transport is not None and not isinstance(mcp_transport, McpHttpTransport):
         mcp_transport = McpHttpTransport(transport=mcp_transport)
     app.state.mcp = McpService(store, mcp_transport)
+    mode = model_mode or os.environ.get("TOOL_DOCK_MODEL_MODE", "live")
+    secrets = SecretBox(os.environ.get("TOOL_DOCK_SECRET_KEY", ""), ai_data_dir)
+    app.state.ai = AiService(
+        store, secrets, model or build_model(mode),
+        model_mode=mode,
+        confirmation_ttl=int(os.environ.get("TOOL_DOCK_CONFIRM_TTL", "900")),
+        max_model_calls=int(os.environ.get("TOOL_DOCK_MAX_MODEL_CALLS", "8")),
+        task_deadline_seconds=int(os.environ.get("TOOL_DOCK_TASK_DEADLINE", "600")),
+        lease_seconds=int(os.environ.get("TOOL_DOCK_LEASE_SECONDS", "180")),
+    )
     templates = Jinja2Templates(directory=str(TEMPLATES))
     templates.env.filters["pretty"] = _pretty
     templates.env.filters["short"] = _short
@@ -95,6 +115,30 @@ def create_app(
         if not isinstance(value, dict):
             raise McpArgumentError("参数必须是 JSON 对象")
         return value
+
+    def revision_options() -> list[dict[str, Any]]:
+        result = []
+        for connection in store.list_connections():
+            for revision in store.list_revisions(connection["id"]):
+                result.append({"connection": connection, "revision": revision})
+        return result
+
+    def render_ai_settings(request: Request, notice: str = "", error: str = "",
+                           status_code: int = 200) -> HTMLResponse:
+        return render(request, "ai_settings.html", ai_config=app.state.ai.config_summary(),
+                      notice=notice, error=error, model_mode=app.state.ai.model_mode,
+                      status_code=status_code)
+
+    def ai_confirm_context(request: Request, confirmation: dict[str, Any], notice: str = "",
+                           error: str = "", status_code: int = 200) -> HTMLResponse:
+        revision = get_or_404("目录版本", store.get_revision(confirmation["revision_id"]))
+        connection = revision.get("connection") or store.get_connection(revision["connection_id"])
+        contracts = [item for item in store.list_contracts(revision["id"])
+                     if item["id"] in set(confirmation["scope"])]
+        return render(request, "ai_confirm.html", confirmation=confirmation, revision=revision,
+                      connection=connection, contracts=contracts, config=app.state.ai.config_summary(),
+                      config_fingerprint=app.state.ai.config_fingerprint(), notice=notice,
+                      error=error, status_code=status_code)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> Response:
@@ -298,7 +342,9 @@ def create_app(
         revision = get_or_404("目录版本", store.get_revision(revision_id))
         connection = get_or_404("连接", store.get_connection(revision["connection_id"]))
         tools = store.list_contracts(revision_id)
-        return render(request, "catalog.html", revision=revision, connection=connection, tools=tools)
+        result = store.latest_ai_result_for_revision(revision_id)
+        return render(request, "catalog.html", revision=revision, connection=connection, tools=tools,
+                      ai_result=result)
 
     @app.get("/app/contracts/{contract_id}", response_class=HTMLResponse)
     def contract(request: Request, contract_id: str) -> HTMLResponse:
@@ -386,13 +432,173 @@ def create_app(
     def me(request: Request) -> HTMLResponse:
         return render(request, "me.html")
 
+    @app.get("/app/ai", response_class=HTMLResponse)
+    def ai_tasks(request: Request) -> HTMLResponse:
+        return render(request, "ai_tasks.html", tasks=store.list_ai_tasks(), options=revision_options())
+
+    @app.get("/app/ai/new", response_class=HTMLResponse)
+    def ai_new(request: Request, revision_id: str = "") -> HTMLResponse:
+        options = revision_options()
+        selected = next((item for item in options if item["revision"]["id"] == revision_id), None)
+        if selected is None and options:
+            selected = options[0]
+        contracts = store.list_contracts(selected["revision"]["id"]) if selected else []
+        return render(request, "ai_new.html", options=options, selected=selected, contracts=contracts,
+                      goal="", selected_scope=[item["id"] for item in contracts],
+                      config=app.state.ai.config_summary(), error="")
+
+    @app.post("/app/ai/preview", response_class=HTMLResponse)
+    async def ai_preview(request: Request) -> Response:
+        form = await request.form()
+        revision_id = str(form.get("revision_id", ""))
+        goal = str(form.get("goal", ""))
+        scope = [str(item) for item in form.getlist("scope")]
+        try:
+            confirmation = app.state.ai.create_confirmation(revision_id, goal, scope)
+        except AiConfigError as exc:
+            options = revision_options()
+            selected = next((item for item in options if item["revision"]["id"] == revision_id), None)
+            contracts = store.list_contracts(revision_id) if selected else []
+            return render(request, "ai_new.html", status_code=422, options=options, selected=selected,
+                          contracts=contracts, goal=goal, selected_scope=scope,
+                          config=app.state.ai.config_summary(), error=str(exc))
+        return ai_confirm_context(request, confirmation)
+
+    @app.get("/app/ai/confirm/{confirmation_id}", response_class=HTMLResponse)
+    def ai_confirm_page(request: Request, confirmation_id: str) -> HTMLResponse:
+        confirmation = get_or_404("确认凭据", store.get_ai_confirmation(confirmation_id))
+        return ai_confirm_context(request, confirmation)
+
+    @app.post("/app/ai/confirm/{confirmation_id}")
+    def ai_confirm(request: Request, confirmation_id: str, background: BackgroundTasks,
+                   page_fingerprint: str = Form("")) -> Response:
+        try:
+            task = app.state.ai.confirm(confirmation_id, page_fingerprint)
+        except AiTaskConflict as exc:
+            return render(request, "error.html", status_code=409, title="需要重新确认", message=str(exc))
+        except AiConfigError as exc:
+            return render(request, "error.html", status_code=422, title="无法创建任务", message=str(exc))
+        background.add_task(app.state.ai.run, task["id"])
+        return RedirectResponse(f"/app/ai/tasks/{task['id']}", status_code=303)
+
+    @app.get("/app/ai/tasks/{task_id}", response_class=HTMLResponse)
+    def ai_task(request: Request, task_id: str) -> HTMLResponse:
+        task = get_or_404("AI 任务", store.get_ai_task(task_id))
+        revision = get_or_404("目录版本", store.get_revision(task["revision_id"]))
+        connection = revision.get("connection") or store.get_connection(revision["connection_id"])
+        contracts = [item for item in store.list_contracts(revision["id"]) if item["id"] in set(task["scope"])]
+        result = store.get_ai_result_for_task(task_id)
+        calls = store.list_ai_model_calls(task_id)
+        needs_reconfirmation = app.state.ai.needs_reconfirmation(task)
+        can_resume = (
+            task["status"] in {"queued", "failed", "paused"} and not needs_reconfirmation
+            and task["attempts"] < task["max_attempts"]
+        ) or (
+            task["status"] == "running" and task["lease_until"] < time.time()
+            and task["attempts"] < task["max_attempts"]
+        )
+        return render(request, "ai_task.html", task=task, revision=revision, connection=connection,
+                      contracts=contracts, result=result, calls=calls,
+                      checkpoint=task.get("checkpoint") or {}, needs_reconfirmation=needs_reconfirmation,
+                      can_resume=can_resume, config=app.state.ai.config_summary())
+
+    @app.post("/app/ai/tasks/{task_id}/cancel")
+    def ai_cancel(request: Request, task_id: str) -> Response:
+        try:
+            app.state.ai.cancel(task_id)
+        except AiConfigError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return RedirectResponse(f"/app/ai/tasks/{task_id}", status_code=303)
+
+    @app.post("/app/ai/tasks/{task_id}/resume")
+    def ai_resume(request: Request, task_id: str, background: BackgroundTasks) -> Response:
+        try:
+            resumed = app.state.ai.resume(task_id)
+        except AiTaskConflict as exc:
+            return render(request, "error.html", status_code=409, title="不能继续", message=str(exc))
+        except AiConfigError as exc:
+            return render(request, "error.html", status_code=422, title="不能继续", message=str(exc))
+        if resumed:
+            background.add_task(app.state.ai.run, task_id)
+        return RedirectResponse(f"/app/ai/tasks/{task_id}", status_code=303)
+
+    @app.post("/app/ai/tasks/{task_id}/reconfirm")
+    def ai_reconfirm(request: Request, task_id: str) -> Response:
+        try:
+            confirmation = app.state.ai.create_reconfirmation(task_id)
+        except AiTaskConflict as exc:
+            return render(request, "error.html", status_code=409, title="不需要重新确认", message=str(exc))
+        except AiConfigError as exc:
+            return render(request, "error.html", status_code=422, title="无法重新确认", message=str(exc))
+        return RedirectResponse(f"/app/ai/confirm/{confirmation['id']}", status_code=303)
+
+    @app.get("/app/ai/tasks/{task_id}/export")
+    def ai_export(task_id: str) -> Response:
+        result = get_or_404("AI 结果", store.get_ai_result_for_task(task_id))
+        try:
+            pack = build_pack(store, result["revision_id"], task_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="pack source not found") from exc
+        filename = f"tool-dock-pack-{result['revision_id']}.json"
+        return Response(pack_json(pack), media_type="application/json; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+    @app.get("/app/catalogs/{revision_id}/pack", response_class=HTMLResponse)
+    def pack_page(request: Request, revision_id: str, task_id: str = "") -> HTMLResponse:
+        try:
+            pack = build_pack(store, revision_id, task_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="pack source not found") from exc
+        return render(request, "pack.html", pack=pack, markdown=pack_markdown(pack))
+
+    @app.get("/app/catalogs/{revision_id}/pack.json")
+    def pack_download(revision_id: str, task_id: str = "") -> Response:
+        try:
+            pack = build_pack(store, revision_id, task_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="pack source not found") from exc
+        return Response(pack_json(pack), media_type="application/json; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="tool-dock-pack-{revision_id}.json"'})
+
+    @app.get("/app/catalogs/{revision_id}/pack.md")
+    def pack_markdown_download(revision_id: str, task_id: str = "") -> Response:
+        try:
+            pack = build_pack(store, revision_id, task_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="pack source not found") from exc
+        return Response(pack_markdown(pack), media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="tool-dock-pack-{revision_id}.md"'})
+
     @app.get("/app/settings", response_class=HTMLResponse)
     def settings(request: Request) -> HTMLResponse:
         return render(request, "settings.html", db_path=os.environ.get("TOOL_DOCK_DB", "data/tool_dock.db"))
 
     @app.get("/app/settings/ai", response_class=HTMLResponse)
     def ai_settings(request: Request) -> HTMLResponse:
-        return render(request, "ai_settings.html")
+        return render_ai_settings(request, notice="已保存" if request.query_params.get("saved") else "")
+
+    @app.post("/app/settings/ai", response_class=HTMLResponse)
+    async def ai_settings_save(request: Request) -> Response:
+        form = await request.form()
+        try:
+            app.state.ai.save_config(str(form.get("base_url", "")), str(form.get("model", "")),
+                                     str(form.get("api_key", "")))
+        except AiConfigError as exc:
+            return render_ai_settings(request, error=str(exc), status_code=422)
+        return RedirectResponse("/app/settings/ai?saved=1", status_code=303)
+
+    @app.post("/app/settings/ai/test", response_class=HTMLResponse)
+    def ai_settings_test(request: Request) -> Response:
+        try:
+            notice = app.state.ai.test_connection()
+        except AiConfigError as exc:
+            return render_ai_settings(request, error=str(exc), status_code=422)
+        return render_ai_settings(request, notice=notice)
+
+    @app.post("/app/settings/ai/delete")
+    def ai_settings_delete(request: Request) -> Response:
+        app.state.ai.delete_config()
+        return RedirectResponse("/app/settings/ai", status_code=303)
 
     @app.get("/help", response_class=HTMLResponse)
     def help_page(request: Request) -> HTMLResponse:
