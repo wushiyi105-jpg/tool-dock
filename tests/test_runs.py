@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import socket
 from pathlib import Path
 
 import httpx
+import pytest
 
 from tool_dock.adapters.db import create_all, make_engine, make_session_factory
 from tool_dock.adapters.store import SqlStore
@@ -11,6 +13,15 @@ from tool_dock.app.importer import CatalogImporter
 from tool_dock.app.runs import HttpxTransport, RunService, validate_response
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def stable_dns(monkeypatch):
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        ip = "127.0.0.1" if host in {"127.0.0.1", "localhost", "::1"} else "93.184.216.34"
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port or 443))]
+
+    monkeypatch.setattr("tool_dock.domain.requests.socket.getaddrinfo", fake_getaddrinfo)
 
 
 def make_store(tmp_path):

@@ -47,12 +47,13 @@ def test_prepared_request_separates_path_query_and_body(tools, monkeypatch):
 
 
 def test_prepare_rejects_header_injection_and_unconfirmed_private_targets(tools, monkeypatch):
+    monkeypatch.setenv("TOOL_DOCK_ALLOW_LOCAL_TEST", "1")
     synthetic = {
         "method": "GET", "path": "/orders", "side_effect": "read",
         "input_schema": {"type": "object", "properties": {"headers": {"type": "object", "properties": {"X-Test": {"type": "string"}}, "additionalProperties": False}}, "additionalProperties": False},
     }
     with pytest.raises(RequestBuildError, match="换行"):
-        prepare_request(synthetic, "https://api.example.com/v1", {"headers": {"X-Test": "a\nb"}})
+        prepare_request(synthetic, "http://127.0.0.1:8765/v1", {"headers": {"X-Test": "a\nb"}})
     monkeypatch.delenv("TOOL_DOCK_ALLOW_LOCAL_TEST", raising=False)
     with pytest.raises(RequestBuildError, match="私有|本机"):
         prepare_request(tools["create_order"], "http://127.0.0.1:8765/v1",
