@@ -285,6 +285,63 @@ def test_resolve_pointer_is_bound_to_contract_and_dependency_closure(tmp_path):
             ai._execute_tool(task, revision, [alpha], "resolve_pointer", bad)
 
 
+def test_scope_traversal_uses_untruncated_nodes_for_large_contracts(tmp_path):
+    huge = "说明" * 4000
+    source = json.dumps({
+        "openapi": "3.1.0",
+        "info": {"title": "Large Scope"},
+        "paths": {
+            "/alpha": {"post": {
+                "operationId": "alpha",
+                "description": huge,
+                "requestBody": {"required": True, "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/Alpha"}}}},
+                "responses": {"200": {"description": "ok"}},
+            }},
+            "/beta": {"post": {
+                "operationId": "beta",
+                "requestBody": {"required": True, "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/Beta"}}}},
+                "responses": {"200": {"description": "ok"}},
+            }},
+        },
+        "components": {"schemas": {
+            "Alpha": {
+                "type": "object", "description": huge,
+                "properties": {"leaf": {"$ref": "#/components/schemas/Leaf"}},
+            },
+            "Leaf": {"type": "string", "description": "leaf"},
+            "Beta": {"type": "object", "properties": {"marker": {"const": "B-LEAK"}}},
+        }},
+    }, ensure_ascii=False).encode("utf-8")
+    store = make_store(tmp_path)
+    imported = CatalogImporter(store).import_new(
+        "Large Scope", "http://127.0.0.1:8765/v1", source, "large.json",
+    )
+    revision = store.get_revision(imported.revision["id"])
+    contracts = store.list_contracts(revision["id"])
+    alpha = next(item for item in contracts if item["name"] == "alpha")
+    beta = next(item for item in contracts if item["name"] == "beta")
+    ai = make_ai(store, tmp_path)
+    ai.save_config("https://api.example.com/v1", "model-a", "sk-a")
+    confirmation = ai.create_confirmation(revision["id"], "大契约", [alpha["id"]])
+    task = ai.confirm(confirmation["id"], ai.config_fingerprint())
+
+    roots = ai.source_scope(revision, alpha)
+    assert "#/components/schemas/Alpha" in roots
+    assert "#/components/schemas/Leaf" in roots
+    assert "#/components/schemas/Beta" not in roots
+
+    leaf = ai._execute_tool(task, revision, [alpha], "resolve_pointer", {
+        "contract_id": alpha["id"], "pointer": "#/components/schemas/Leaf",
+    })
+    assert leaf["value"]["type"] == "string"
+    with pytest.raises(AiToolError):
+        ai._execute_tool(task, revision, [alpha], "resolve_pointer", {
+            "contract_id": beta["id"], "pointer": "#/components/schemas/Beta",
+        })
+
+
 def test_planner_scope_rejection_never_contains_unconfirmed_marker(tmp_path):
     store = make_store(tmp_path)
     imported = CatalogImporter(store).import_new(

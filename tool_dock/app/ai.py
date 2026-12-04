@@ -331,7 +331,8 @@ class AiService:
         return tuple(tokens)
 
     @staticmethod
-    def _pointer_value(document: Any, tokens: tuple[str, ...], display: str) -> Any:
+    def _raw_pointer_value(document: Any, tokens: tuple[str, ...], display: str) -> Any:
+        """Resolve a pointer for internal traversal without truncating the node."""
         current = document
         for token in tokens:
             if isinstance(current, list):
@@ -343,6 +344,11 @@ class AiService:
                 current = current[token]
             else:
                 raise AiToolError(f"JSON Pointer 不存在：{display}")
+        return current
+
+    @classmethod
+    def _pointer_value(cls, document: Any, tokens: tuple[str, ...], display: str) -> Any:
+        current = cls._raw_pointer_value(document, tokens, display)
         text = json.dumps(current, ensure_ascii=False, default=str)
         return current if len(text) <= 6000 else {"truncated": True, "preview": text[:6000]}
 
@@ -353,13 +359,13 @@ class AiService:
     def _source_scope_tokens(self, document: Any, contract: dict[str, Any]) -> list[tuple[str, ...]]:
         """Return the contract root plus local refs reachable only from that root."""
         root = self._pointer_tokens(str(contract.get("source_pointer", "")))
-        self._pointer_value(document, root, "#/" + "/".join(
+        self._raw_pointer_value(document, root, "#/" + "/".join(
             self._escape_pointer_token(token) for token in root))
         roots = [root]
         seen = {root}
         queue = [root]
         while queue and len(roots) < 64:
-            node = self._pointer_value(document, queue.pop(0), "#/")
+            node = self._raw_pointer_value(document, queue.pop(0), "#/")
             refs: list[tuple[str, ...]] = []
 
             def walk(value: Any, depth: int = 0) -> None:
@@ -382,11 +388,13 @@ class AiService:
             for ref in refs:
                 if ref in seen:
                     continue
-                self._pointer_value(document, ref, "#/" + "/".join(
+                self._raw_pointer_value(document, ref, "#/" + "/".join(
                     self._escape_pointer_token(token) for token in ref))
                 seen.add(ref)
                 roots.append(ref)
                 queue.append(ref)
+        if queue:
+            raise AiToolError("依赖闭包超过 64 个节点，范围不完整；不能声称覆盖完整闭包")
         return roots
 
     def source_scope(self, revision: dict[str, Any], contract: dict[str, Any]) -> list[str]:
