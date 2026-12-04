@@ -1,6 +1,6 @@
 # Build status
 
-版本 0.2.0.dev0。状态：版本化目录、schema 详情、schema 驱动请求构建、执行前预览、受控 HTTP 测试与响应校验已写入并本地冒烟通过；远端 CI 结果待本轮提交后核对。不是整款完成或验收通过。
+版本 0.2.0.dev0。状态：版本化目录、schema 详情、schema 驱动请求构建、执行前预览、受控 HTTP 测试与响应校验已写入；代码提交 `eeb47883f52f54629c5b615ad2bd3275cc478771`，测试修正提交 `5bbad2affe362c4aaf3dd63b5e4a1ebd330248e3`，CI [47293927831](https://github.com/wushiyi105-jpg/tool-dock/actions/runs/47293927831) 三 job 全绿，Python 3.10/3.12 各 `39 passed`、0 失败（核心 12 + 新增 27）。不是整款完成或验收通过。
 
 ## 当前实现
 
@@ -25,6 +25,8 @@
 
 - 本地只做了静态检查、迁移空库、导入/目录/请求/执行冒烟和真实 Chromium 四档截图，未运行项目 pytest；正式以 GitHub Actions 为准。
 - CI 会跑 Python 3.10/3.12 的 Ruff、空库 Alembic、pytest、CLI 导出，以及独立 UI job 的 mock API + 真实 Uvicorn/Playwright。
+- 0.2.0.dev0 的 CI [47293927831](https://github.com/wushiyi105-jpg/tool-dock/actions/runs/47293927831)：`contracts (3.10)`、`contracts (3.12)` 各 `39 passed`，`ui-evidence` success；前一版 CI `47293663118` 的 3 个失败已由测试改为注入 DNS、回环地址构造，不再依赖公网域名解析。
+- UI job 用真实 mock API、真实 Uvicorn 和 Playwright 跑 7 个页面 × 1280/768/390/360，共 28 张截图；只证明页面可达、无横向溢出、无 pageerror，不等同业务正确或验收通过。
 
 ## 历史基础
 
