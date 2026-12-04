@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ connection.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">CONNECTION</p>
+    <h1>{{ connection.name }}</h1>
+    <p class="sub mono">{{ connection.base_url }}</p>
+  </div>
+  {% if revisions %}<a class="button" href="/app/catalogs/{{ revisions[0].id }}">打开最新目录 v{{ revisions[0].version }}</a>{% endif %}
+</div>
+{% if error %}<div class="alert error"><strong>新版本未建立</strong><span>{{ error }}</span></div>{% endif %}
+<div class="two-col">
+  <section class="stack">
+    <div class="section-head tight"><div><p class="eyebrow">VERSION TIMELINE</p><h2>版本时间线</h2></div><span class="muted">{{ revisions|length }} 个版本</span></div>
+    {% for revision in revisions %}
+    <article class="revision-card {{ 'current' if loop.first else '' }}">
+      <div class="revision-head">
+        <div><span class="version-chip">v{{ revision.version }}</span><strong>{{ revision.title }}</strong></div>
+        {% if loop.first %}<span class="badge">最新</span>{% endif %}
+      </div>
+      <div class="revision-meta">
+        <span>{{ revision.tool_count }} 个工具</span>
+        <span>{{ revision.blocking_count }} 个阻断</span>
+        <span>{{ revision.source_format|upper }}</span>
+        <span class="mono">{{ revision.source_sha256[:12] }}…</span>
+        <span>{{ revision.created_at[:19] }}</span>
+      </div>
+      <div class="actions"><a class="button small" href="/app/catalogs/{{ revision.id }}">查看目录</a><a class="text-link" href="/app/revisions/{{ revision.id }}/source">下载源文档</a></div>
+    </article>
+    {% endfor %}
+  </section>
+  <aside class="stack">
+    <section class="card form-card">
+      <p class="eyebrow">ADD REVISION</p>
+      <h2>导入新版本</h2>
+      <p class="muted">来源哈希相同会返回已有版本，不重复建行。</p>
+      <form method="post" action="/app/connections/{{ connection.id }}/revisions" enctype="multipart/form-data">
+        <label class="field"><span>选择文件</span><input type="file" name="source_file" accept=".json,.yaml,.yml"></label>
+        <div class="or"><span>或粘贴</span></div>
+        <label class="field"><span>文档</span><textarea class="code-input" name="source_text" rows="8" placeholder="更新后的 OpenAPI 文档"></textarea></label>
+        <button class="button primary full" type="submit">建立下一版本</button>
+      </form>
+    </section>
+    <section class="card">
+      <p class="eyebrow">SOURCE</p>
+      <h3>来源信息</h3>
+      <dl class="facts"><dt>连接 ID</dt><dd class="mono">{{ connection.id }}</dd><dt>建立时间</dt><dd>{{ connection.created_at[:19] }}</dd><dt>来源提示</dt><dd>{{ connection.source_hint or '未记录' }}</dd></dl>
+    </section>
+  </aside>
+</div>
+{% endblock %}

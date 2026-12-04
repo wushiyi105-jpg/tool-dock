@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import typer
 
-from tool_dock.adapters.filesystem import JsonSpecReader
+from tool_dock.adapters.filesystem import SpecFileReader
 from tool_dock.app.catalog import CatalogService
 from tool_dock.domain.catalog import ContractError
 
@@ -16,17 +17,17 @@ app = typer.Typer(no_args_is_help=True)
 
 @app.callback()
 def main() -> None:
-    """Inspect API contracts and export traceable model tool definitions."""
+    """Inspect API contracts and test traceable model tool definitions."""
 
 
 @app.command("inspect")
 def inspect_spec(source: Path, format: str = "catalog", output: Path | None = None) -> None:
-    """Inspect an OpenAPI 3.1 JSON file; FORMAT is catalog or mcp."""
+    """Inspect an OpenAPI 3.1 JSON/YAML file; FORMAT is catalog or mcp."""
     if format not in {"catalog", "mcp"}:
         typer.echo("Format must be catalog or mcp", err=True)
         raise typer.Exit(2)
     try:
-        catalog = CatalogService(JsonSpecReader()).inspect(str(source))
+        catalog = CatalogService(SpecFileReader()).inspect(str(source))
         payload = catalog.mcp_manifest() if format == "mcp" else catalog.as_dict()
         text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
         if output:
@@ -38,3 +39,29 @@ def inspect_spec(source: Path, format: str = "catalog", output: Path | None = No
         raise typer.Exit(1) from exc
     if not catalog.exportable:
         raise typer.Exit(1)
+
+
+@app.command("init-db")
+def init_db(path: Path = typer.Option(Path("data/tool_dock.db"), "--path")) -> None:
+    """Create the local SQLite schema if it does not exist."""
+    from tool_dock.adapters.db import create_all, make_engine
+
+    try:
+        create_all(make_engine(path))
+    except OSError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(f"initialized {path}")
+
+
+@app.command("serve")
+def serve(
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(8050, "--port"),
+    reload: bool = typer.Option(False, "--reload"),
+) -> None:
+    """Start the local web workbench."""
+    import uvicorn
+
+    os.environ.setdefault("TOOL_DOCK_DB", "data/tool_dock.db")
+    uvicorn.run("tool_dock.iface.web:app", host=host, port=port, reload=reload)

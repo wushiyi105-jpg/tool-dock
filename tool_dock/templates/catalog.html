@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ revision.title }} · v{{ revision.version }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/connections/{{ connection.id }}">{{ connection.name }}</a><span>/</span><span>v{{ revision.version }}</span></div>
+<div class="page-head">
+  <div>
+    <p class="eyebrow">CATALOG / VERSION {{ revision.version }}</p>
+    <h1>{{ revision.title }}</h1>
+    <p class="sub"><span class="mono">{{ revision.id }}</span> · {{ revision.tool_count }} 个工具 · {{ revision.blocking_count }} 个阻断项</p>
+  </div>
+  <div class="actions"><a class="button" href="/app/revisions/{{ revision.id }}/source">下载源文档</a><a class="button quiet" href="/app/connections/{{ connection.id }}">版本时间线</a></div>
+</div>
+
+{% if revision.blocking_count %}
+<div class="alert warn"><strong>导出保持关闭</strong><span>该版本仍有 {{ revision.blocking_count }} 个阻断项。有效工具可以查看和构建请求，但不能把目录标记为可接入。</span></div>
+{% else %}
+<div class="alert ok"><strong>静态检查通过</strong><span>生成参数 schema 未发现阻断项。静态通过不等于真实 HTTP 业务正确。</span></div>
+{% endif %}
+
+<div class="toolbar">
+  <label class="search"><span class="sr-only">筛选工具</span><input type="search" placeholder="筛选工具名、路径或方法" data-filter></label>
+  <span class="muted">{{ revision.source_format|upper }} · SHA-256 {{ revision.source_sha256[:12] }}… · {{ revision.created_at[:19] }}</span>
+</div>
+
+<div class="table-wrap card">
+  <table class="data-table roomy" data-filter-table>
+    <thead><tr><th>工具契约</th><th>方法 / 路径</th><th>认证</th><th>副作用</th><th>Schema</th><th></th></tr></thead>
+    <tbody>
+    {% for tool in tools %}
+      <tr data-row>
+        <td><a class="strong-link" href="/app/contracts/{{ tool.id }}">{{ tool.name }}</a><small>{{ tool.description }}</small></td>
+        <td><span class="method {{ tool.method|lower }}">{{ tool.method }}</span><code class="path">{{ tool.path }}</code></td>
+        <td>{% if tool.security %}<span class="badge subtle">{{ tool.security|length }} 项</span>{% else %}<span class="muted">未声明</span>{% endif %}</td>
+        <td><span class="risk {{ tool.side_effect }}">{{ tool.side_effect }}</span><small>{{ tool.side_effect_source }}</small></td>
+        <td class="mono muted">{{ tool.schema_sha256[:10] }}…</td>
+        <td><a href="/app/contracts/{{ tool.id }}/request">构建请求</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if revision.issues %}
+<section class="section">
+  <div class="section-head"><div><p class="eyebrow">STATIC FINDINGS</p><h2>逐项阻断与来源</h2></div></div>
+  <div class="issue-list">
+    {% for issue in revision.issues %}
+    <div class="issue {{ issue.severity }}"><span class="issue-mark">{{ '!' if issue.severity == 'blocking' else 'i' }}</span><div><code>{{ issue.pointer }}</code><p>{{ issue.message }}</p></div><span class="badge">{{ issue.severity }}</span></div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

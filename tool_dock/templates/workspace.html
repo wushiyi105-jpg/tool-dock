@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}工作区{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">WORKSPACE</p><h1>工作区</h1><p class="sub">从当前目录继续：选工具、核对 schema、发一次受控请求。</p></div>
+  <a class="button primary" href="/app/connections/new">导入契约</a>
+</div>
+
+<div class="stat-strip">
+  <div><span>连接</span><strong>{{ stats.connections }}</strong></div>
+  <div><span>版本</span><strong>{{ stats.revisions }}</strong></div>
+  <div><span>工具契约</span><strong>{{ stats.contracts }}</strong></div>
+  <div><span>测试记录</span><strong>{{ stats.runs }}</strong></div>
+</div>
+
+{% if latest %}
+<div class="two-col">
+  <section class="card">
+    <div class="card-head">
+      <div><p class="eyebrow">CURRENT CATALOG</p><h2>{{ latest.name }}</h2><span class="mono muted">{{ latest.base_url }}</span></div>
+      <a class="button small" href="/app/catalogs/{{ latest.latest_revision_id }}">打开目录 v{{ latest.latest_version }}</a>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>工具</th><th>方法</th><th>副作用</th><th>操作</th></tr></thead>
+        <tbody>
+        {% for tool in tools %}
+          <tr>
+            <td><a class="strong-link" href="/app/contracts/{{ tool.id }}">{{ tool.name }}</a><small>{{ tool.path }}</small></td>
+            <td><span class="method {{ tool.method|lower }}">{{ tool.method }}</span></td>
+            <td><span class="risk {{ tool.side_effect }}">{{ tool.side_effect }}</span></td>
+            <td><a href="/app/contracts/{{ tool.id }}/request">构建请求</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <aside class="stack">
+    <section class="card note-card">
+      <p class="eyebrow">NEXT STEP</p>
+      <h2>先看阻断项，再发请求</h2>
+      <p>目录版本、schema 和请求记录共用同一串 ID。若目录存在阻断项，导出保持关闭；请求页仍可用于核对参数。</p>
+      <a class="text-link" href="/app/connections/{{ latest.id }}">查看版本时间线</a>
+    </section>
+    <section class="card">
+      <p class="eyebrow">BOUNDARY</p>
+      <h3>这里不做什么</h3>
+      <ul class="ticks">
+        <li>不把 HTTP 200 当作业务正确</li>
+        <li>不执行文档里的任意指令</li>
+        <li>不把模型建议写回正式契约</li>
+      </ul>
+    </section>
+  </aside>
+</div>
+{% else %}
+<div class="empty large">
+  <p class="eyebrow">EMPTY WORKSPACE</p>
+  <h2>还没有可核对的目录</h2>
+  <p>导入一份 OpenAPI 3.1 JSON/YAML。导入后先看工具表，再进入 schema 与请求页。</p>
+  <a class="button primary" href="/app/connections/new">导入第一份契约</a>
+</div>
+{% endif %}
+{% endblock %}

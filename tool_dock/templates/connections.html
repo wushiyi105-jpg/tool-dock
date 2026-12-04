@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}连接库{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">CONNECTIONS</p><h1>连接库</h1><p class="sub">每个连接保存同一 API 的版本时间线；同一来源哈希不会重复建版本。</p></div>
+  <a class="button primary" href="/app/connections/new">新增连接</a>
+</div>
+{% if connections %}
+<div class="table-wrap card">
+  <table class="data-table roomy">
+    <thead><tr><th>连接</th><th>基础地址</th><th>最新版本</th><th>版本数</th><th>建立时间</th></tr></thead>
+    <tbody>
+    {% for item in connections %}
+      <tr>
+        <td><a class="strong-link" href="/app/connections/{{ item.id }}">{{ item.name }}</a><small>{{ item.source_hint }}</small></td>
+        <td class="mono">{{ item.base_url }}</td>
+        <td><span class="version-chip">v{{ item.latest_version }}</span></td>
+        <td>{{ item.revision_count }}</td>
+        <td class="muted">{{ item.created_at[:19] }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty large">
+  <p class="eyebrow">NO CONNECTIONS</p>
+  <h2>连接库是空的</h2>
+  <p>从 OpenAPI 3.1 文档开始。首版只解析明确的子集，遇到递归、远程引用或非 JSON body 会留下阻断项。</p>
+  <a class="button primary" href="/app/connections/new">导入契约</a>
+</div>
+{% endif %}
+{% endblock %}

@@ -2,58 +2,84 @@
 
 把接口说明变成有来源、可核对、可交接的模型工具契约。
 
-**当前为 0.1.0.dev0 原创构建基础：已写入静态契约编译与 CLI；Web、持久化、真实 MCP 客户端、HTTP 调试与四项模型能力待实现。** CI 状态见 [BUILD_STATUS](docs/BUILD_STATUS.md)，尚未最终验收。
+**当前为 0.2.0.dev0 可运行工作台：版本化目录、schema 详情、schema 驱动请求构建、执行前预览、受控 HTTP 测试与响应校验已接通。MCP 在线连接、四项模型能力和接入包导出仍在后续阶段。**
 
 ## 功能特性
 
-- 读取有界的 OpenAPI 3.1.x JSON，整理参数、JSON 请求体、来源 JSON Pointer 和认证声明。
+- 读取有界的 OpenAPI 3.1.x JSON 或安全 YAML，保留参数、JSON 请求体、2xx JSON 响应 schema、来源 pointer 和认证声明。
 - path/query/header/cookie 参数保留各自分组；operation 参数可以覆盖 path 级同名参数。
-- 检查生成的 JSON Schema、路径占位参数、命名冲突、局部引用与不支持的结构。
-- 导出核对目录或 MCP tools/list 形状的工具定义；阻断问题存在时拒绝输出“可接入”清单。
-
-本阶段不发送 HTTP、不调用模型、不启动 MCP 服务，不是完整 OpenAPI 语义验证器。循环引用、带 siblings 的引用、远程引用及非 JSON body 显式报告，不能悄悄裁掉后声称完整支持。
+- 检查生成参数 schema、路径占位参数、命名冲突、局部引用与不支持的结构；阻断项留在目录中，不悄悄丢弃。
+- SQLite 保存连接、版本、工具契约、请求草稿和测试记录；同一来源哈希不重复建版本，旧版本可回访。
+- Web 工作台按真实 schema 生成字段编辑器，路径、查询、请求头、Cookie 与 body 分开；复杂对象提供 JSON 编辑。
+- 执行前预览最终地址、版本、参数、凭据用途和副作用；写入/删除操作必须显式确认。
+- 受控 HTTP 测试保存遮蔽后的请求头、请求体、状态码、耗时、响应头、响应体与响应 schema 校验。
+- 默认拒绝本机/私有网段和云元数据地址；仅在显式开启本地测试时允许回环地址。
 
 ## 快速开始
 
 ```bash
 uv sync --locked --extra dev
+uv run tool-dock init-db
+uv run tool-dock serve --port 8050
+```
+
+打开 <http://127.0.0.1:8050>。导入 `examples/order-api.json` 时填写一个真实可访问的基础地址。
+
+本地 mock 调试：
+
+```bash
+uv run python scripts/mock_api.py
+# 另开终端
+TOOL_DOCK_ALLOW_LOCAL_TEST=1 uv run tool-dock serve --port 8050
+```
+
+把示例基础地址设为 `http://127.0.0.1:8765/v1`。只应在自建 mock 上开启 `TOOL_DOCK_ALLOW_LOCAL_TEST`。
+
+CLI：
+
+```bash
 uv run tool-dock inspect examples/order-api.json
 uv run tool-dock inspect examples/order-api.json --format mcp --output tools.json
 ```
 
-CLI：0 成功；1 输入/契约阻断；2 参数错误。`catalog` 输出可保留有效操作和逐项错误；`mcp` 在仍有阻断项时拒绝导出。
+`inspect` 仍是静态检查：0 成功；1 输入/契约阻断；2 参数错误。`mcp` 在仍有阻断项时拒绝导出。
 
-## 为什么不用通用大模型直接问
+## 当前边界
 
-参数的 required、位置、引用与操作版本应从实际文档解析并验证。大模型可解释风险、生成契约说明和测试场景，但不能替代这些事实，也不能把有错误的 schema 直接包装成能接入的工具。
+- CLI 导出 MCP tools/list 形状的 JSON，不代表 MCP 客户端或在线服务已经实现。
+- HTTP 200 不等于业务正确；响应 schema 校验只覆盖已声明的 JSON 契约。
+- 当前没有 BYOK 模型设置、判断/解释/生成/规划、真实 MCP 连接或接入包导出，页面不会显示假开关。
+- 本机单用户、默认 localhost；公网团队模式需要另补认证与隔离。
+- 真实模型 Key、真实用户试用为 0；开发与 CI 只使用自建 mock。
 
-## 适用场景
-
-准备把订单、库存等已有 API 接到智能体的开发者，先核对源文档与工具参数；当前 CLI 可离线核对支持子集，完整工作台按 [产品任务](docs/PRODUCT_BRIEF.md) 接续。
-
-## Roadmap
-
-契约持久化与专属工作台 → 请求预览/受控 mock 调试 → MCP 目录接入与导出 → BYOK 模型判断/解释/生成/反馈规划 → 真实四档页面与端到端证据。不得将路线图当成已实现能力。
-
-## FAQ
-
-**会访问文档里的服务器或引用地址吗？** 当前编译器不会访问网络；远程 `$ref` 是阻断项。
-
-**导出就是 MCP 服务吗？** 当前导出工具定义清单，尚未实现 MCP 连接与运行服务。
-
-**为什么只支持一个子集？** 本阶段优先保证支持范围可追溯。遇到无法忠实转换的结构会保留错误，后续按实际用例扩展。
-
-## 工作原理
+## 架构
 
 ```mermaid
 flowchart LR
-  CLI[CLI] --> Service[CatalogService]
-  Service --> Port[SpecReader port]
-  Port --> Reader[Bounded JSON reader]
-  Service --> Compiler[Pure contract compiler]
-  Compiler --> Catalog[Operations and source issues]
-  Catalog --> Manifest[MCP tool definitions]
+  Web[FastAPI / Jinja] --> App[应用服务]
+  CLI[Typer CLI] --> App
+  App --> Domain[纯转换与请求构建]
+  App --> Store[SQLite repository]
+  Store --> DB[(SQLite + Alembic)]
+  App --> HTTP[httpx transport]
 ```
+
+- `domain/catalog.py`：纯契约编译与来源检查。
+- `domain/requests.py`：schema 驱动表单解析、校验、URL/headers/body 构建与目标地址守卫。
+- `app/importer.py`：版本化导入与哈希去重。
+- `app/runs.py`：受控 HTTP 发送、响应截断/遮蔽与 schema 校验。
+- `adapters/`：文件、SQLite、httpx。
+- `iface/web.py`、`iface/cli.py`：装配与路由。
+
+## 数据与迁移
+
+默认数据库 `data/tool_dock.db`。Alembic 从空库建到当前版本：
+
+```bash
+TOOL_DOCK_DB=data/tool_dock.db uv run alembic upgrade head
+```
+
+开发首启也会幂等建表；正式升级使用 Alembic。原始凭据不写入草稿、测试记录或导出。
 
 ## 作者
 

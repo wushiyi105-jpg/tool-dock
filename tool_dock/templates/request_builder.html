@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}构建请求 · {{ contract.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/contracts/{{ contract.id }}">{{ contract.name }}</a><span>/</span><span>构建请求</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">REQUEST BUILDER</p><h1>构建请求</h1><p class="sub">字段由当前 schema 驱动；复杂对象保留 JSON 编辑，路径、查询、请求头与 body 分开显示。</p></div>
+  <span class="version-chip">v{{ contract.revision.version }}</span>
+</div>
+{% if error %}<div class="alert error"><strong>还不能进入预览</strong><span>{{ error }}</span></div>{% endif %}
+<form class="request-layout" method="post" action="/app/contracts/{{ contract.id }}/request">
+  <div class="stack">
+    {% for group in groups %}
+    <section class="card form-card">
+      <div class="card-head"><div><p class="eyebrow">{{ group.name|upper }}</p><h2>{{ group.label }}</h2></div><span class="muted">{{ group.fields|length }} 个字段</span></div>
+      {% for field in group.fields %}
+      {% set val = values.get(group.name, {}).get(field.prop, '') %}
+      {% if val == '' and field.default is not none %}{% set val = field.default %}{% endif %}
+      <label class="field {{ 'has-error' if field.name in field_errors else '' }}">
+        <span>{{ field.label }}{% if field.required %}<b class="req">必填</b>{% endif %}</span>
+        {% if field.kind == 'boolean' %}
+          <select name="{{ field.name }}"><option value="">未填写</option><option value="true" {{ 'selected' if val == true else '' }}>true</option><option value="false" {{ 'selected' if val == false else '' }}>false</option></select>
+        {% elif field.kind == 'enum' %}
+          <select name="{{ field.name }}"><option value="">未填写</option>{% for option in field.enum %}<option value="{{ option }}" {{ 'selected' if val|string == option|string else '' }}>{{ option }}</option>{% endfor %}</select>
+        {% elif field.kind == 'json' %}
+          <textarea class="code-input" name="{{ field.name }}" rows="5">{{ val|pretty }}</textarea>
+        {% elif field.kind == 'number' %}
+          <input type="number" step="any" name="{{ field.name }}" value="{{ val }}">
+        {% else %}
+          <input type="text" name="{{ field.name }}" value="{{ val }}" {{ 'required' if field.required else '' }}>
+        {% endif %}
+        {% if field.description %}<small>{{ field.description }}</small>{% endif %}
+        {% if field.name in field_errors %}<em class="field-error">{{ field_errors[field.name] }}</em>{% endif %}
+      </label>
+      {% endfor %}
+      <details class="raw-block"><summary>整组 JSON（会覆盖上方同组字段）</summary><textarea class="code-input" name="{{ group.name }}__raw" rows="5" placeholder='{{ "{}" }}'>{{ values.get(group.name, {})|pretty }}</textarea></details>
+    </section>
+    {% endfor %}
+  </div>
+  <aside class="stack sticky">
+    <section class="card">
+      <p class="eyebrow">CURRENT CONTRACT</p>
+      <h3><span class="method {{ contract.method|lower }}">{{ contract.method }}</span> {{ contract.name }}</h3>
+      <dl class="facts">
+        <dt>路径</dt><dd><code class="path">{{ contract.path }}</code></dd>
+        <dt>版本</dt><dd>v{{ contract.revision.version }}</dd>
+        <dt>副作用</dt><dd><span class="risk {{ contract.side_effect }}">{{ contract.side_effect }}</span></dd>
+        <dt>来源</dt><dd><code>{{ contract.source_pointer }}</code></dd>
+      </dl>
+      <button class="button primary full" type="submit">校验并进入预览</button>
+      <a class="text-link center" href="/app/contracts/{{ contract.id }}">返回契约详情</a>
+    </section>
+    <section class="card note-card small-note"><strong>预览前不会发送请求</strong><p>下一步只展示最终地址、版本、参数、凭据用途与副作用；写入类操作必须再勾选确认。</p></section>
+  </aside>
+</form>
+{% endblock %}

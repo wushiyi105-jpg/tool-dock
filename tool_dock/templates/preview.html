@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}执行前预览 · {{ contract.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/contracts/{{ contract.id }}">{{ contract.name }}</a><span>/</span><a href="/app/contracts/{{ contract.id }}/request?draft={{ draft.id }}">构建请求</a><span>/</span><span>预览</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">PRE-FLIGHT</p><h1>执行前预览</h1><p class="sub">确认最终地址、版本、参数、凭据用途和副作用。这里还没有发送请求。</p></div>
+  <span class="version-chip">v{{ contract.revision.version }}</span>
+</div>
+{% if error %}<div class="alert error"><strong>未执行</strong><span>{{ error }}</span></div>{% endif %}
+{% if prepared %}
+<div class="preview-grid">
+  <section class="card">
+    <div class="request-line"><span class="method {{ prepared.method|lower }}">{{ prepared.method }}</span><code class="url">{{ prepared.url }}</code></div>
+    <div class="preview-flags">
+      <span class="risk {{ contract.side_effect }}">{{ contract.side_effect }}</span>
+      <span class="badge subtle">v{{ contract.revision.version }}</span>
+      <span class="badge subtle">schema {{ contract.schema_sha256[:10] }}…</span>
+    </div>
+    {% if prepared.warnings %}<div class="alert warn compact-alert">{% for warning in prepared.warnings %}<span>{{ warning }}</span>{% endfor %}</div>{% endif %}
+    <h3>最终参数</h3>
+    {% if prepared.path_values %}<dl class="facts"><dt>路径参数</dt><dd><code>{{ prepared.path_values|pretty }}</code></dd></dl>{% endif %}
+    {% if prepared.query_pairs %}<dl class="facts"><dt>查询参数</dt><dd><code>{{ prepared.query_pairs|pretty }}</code></dd></dl>{% endif %}
+    <h3>请求头（敏感值已遮蔽）</h3>
+    <pre class="code-block">{{ prepared.display_headers|pretty }}</pre>
+    {% if prepared.body_text %}<h3>请求体</h3><pre class="code-block">{{ prepared.body_text|pretty }}</pre>{% endif %}
+  </section>
+  <aside class="stack">
+    <section class="card">
+      <p class="eyebrow">CONFIRM</p>
+      <h3>只看静态检查不够</h3>
+      <p class="muted">测试会把请求发往上方地址。开发与 CI 只使用自建 mock；真实 API 由你自己确认。</p>
+      <form method="post" action="/app/requests/{{ draft.id }}/execute">
+        {% if contract.side_effect in ['write', 'destructive'] %}
+        <label class="check"><input type="checkbox" name="confirm" value="yes"><span>我确认该操作可能修改外部数据，并已核对地址、版本与参数。</span></label>
+        {% else %}
+        <input type="hidden" name="confirm" value="yes">
+        {% endif %}
+        <details class="credential-box"><summary>临时凭据（可选，不保存）</summary>
+          <label class="field"><span>请求头名称</span><input name="credential_header" placeholder="Authorization"></label>
+          <label class="field"><span>凭据值</span><input name="credential_value" type="password" autocomplete="off" placeholder="Bearer …"></label>
+        </details>
+        <button class="button primary full" type="submit">发送受控测试</button>
+      </form>
+    </section>
+    <section class="card note-card"><strong>记录会保存什么</strong><p>方法、地址、遮蔽后的请求头、请求体、状态码、耗时、响应头、响应体和 schema 校验。原始凭据不写入草稿、响应或导出。</p></section>
+  </aside>
+</div>
+{% else %}
+<div class="empty large"><h2>预览未生成</h2><p>返回请求页修正带标记的字段。</p><a class="button primary" href="/app/contracts/{{ contract.id }}/request?draft={{ draft.id }}">返回修正</a></div>
+{% endif %}
+{% endblock %}

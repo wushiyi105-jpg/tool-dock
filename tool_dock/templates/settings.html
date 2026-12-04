@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}设置{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">PREFERENCES</p><h1>设置</h1><p class="sub">本机偏好与数据位置。只展示已经接通的设置，不做空开关。</p></div></div>
+<div class="two-col">
+  <section class="card form-card"><h2>本机数据</h2><label class="field"><span>SQLite 路径</span><input value="{{ db_path }}" readonly></label><label class="field"><span>默认工作区</span><select disabled><option>最近目录</option></select><small>目录偏好将在目录筛选落地后接入。</small></label><div class="actions"><a class="button" href="/app/settings/ai">模型设置</a><a class="button quiet" href="/help">帮助与边界</a></div></section>
+  <aside class="stack"><section class="card"><p class="eyebrow">DATA</p><h3>删除与导出</h3><p class="muted">当前首版未提供整库导出/删除按钮；数据库为本机文件，可在停止服务后自行备份或删除。不要在服务运行时覆盖写入。</p></section><section class="card"><p class="eyebrow">VERSION</p><h3>v{{ version }}</h3><p class="muted">契约编译器、版本化目录、请求构建与受控 HTTP 测试。MCP 在线连接和四项模型能力仍在后续阶段。</p></section></aside>
+</div>
+{% endblock %}

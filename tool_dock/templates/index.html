@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}把接口说明变成可核对的工具契约{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow">CONTRACT CHECKPOINT / 本机工作台</p>
+    <h1>先核对接口，<br>再把工具交给智能体。</h1>
+    <p class="lede">从 OpenAPI 3.1 文档保留来源 pointer、schema 哈希和阻断项，按字段构建请求，用受控 HTTP 测试留下真实响应。模型建议不能覆盖契约校验。</p>
+    <div class="actions">
+      <a class="button primary" href="/app/connections/new">导入第一份契约</a>
+      <a class="button quiet" href="/app">打开工作区</a>
+    </div>
+    <div class="hero-stats">
+      <div><strong>{{ stats.connections }}</strong><span>连接</span></div>
+      <div><strong>{{ stats.revisions }}</strong><span>版本</span></div>
+      <div><strong>{{ stats.contracts }}</strong><span>工具契约</span></div>
+      <div><strong>{{ stats.runs }}</strong><span>测试记录</span></div>
+    </div>
+  </div>
+  <aside class="inspect-panel">
+    <div class="panel-head"><span class="status-dot live"></span> 真实目录样本</div>
+    {% if sample_tools %}
+    <div class="mini-table">
+      <div class="mini-row head"><span>工具</span><span>方法</span><span>副作用</span></div>
+      {% for tool in sample_tools %}
+      <a class="mini-row" href="/app/contracts/{{ tool.id }}">
+        <span class="mono">{{ tool.name }}</span>
+        <span><span class="method {{ tool.method|lower }}">{{ tool.method }}</span></span>
+        <span class="risk {{ tool.side_effect }}">{{ tool.side_effect }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    <div class="panel-foot">来源：{{ connections[0].name }} · v{{ connections[0].latest_version }}</div>
+    {% else %}
+    <div class="empty compact">
+      <p>尚未导入契约。这里会显示真实工具名、方法和副作用，而不是示意图。</p>
+      <a href="/app/connections/new">从示例或自己的文档开始</a>
+    </div>
+    {% endif %}
+  </aside>
+</section>
+
+<section class="principles">
+  <article><span class="num">01</span><h2>来源可追</h2><p>每个参数、响应和阻断项保留源版本、JSON Pointer 与 schema 哈希；旧版本可以回访。</p></article>
+  <article><span class="num">02</span><h2>请求可核</h2><p>路径、查询、请求头和 body 分开编辑。执行前看清最终地址、版本、凭据用途和副作用。</p></article>
+  <article><span class="num">03</span><h2>结果可回访</h2><p>请求、响应、耗时和 schema 校验一起保存。HTTP 200 不等于业务正确，未核实项继续保留。</p></article>
+</section>
+
+{% if connections %}
+<section class="section">
+  <div class="section-head"><div><p class="eyebrow">RECENT CONNECTIONS</p><h2>最近目录</h2></div><a href="/app/connections">全部连接</a></div>
+  <div class="card-list">
+    {% for item in connections %}
+    <a class="connection-card" href="/app/connections/{{ item.id }}">
+      <div><strong>{{ item.name }}</strong><span class="mono muted">{{ item.base_url }}</span></div>
+      <div class="card-meta"><span>v{{ item.latest_version }}</span><span>{{ item.revision_count }} 个版本</span></div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

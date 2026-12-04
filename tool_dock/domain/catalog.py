@@ -34,6 +34,10 @@ class Tool:
     source_pointer: str
     input_schema: dict[str, Any]
     security: list[Any]
+    response_status: str = ""
+    response_schema: dict[str, Any] | None = None
+    side_effect: str = "unknown"
+    side_effect_source: str = "unclassified"
 
     def mcp_definition(self) -> dict[str, Any]:
         return {
@@ -41,7 +45,9 @@ class Tool:
             "description": self.description,
             "inputSchema": copy.deepcopy(self.input_schema),
             "_meta": {"toolDock": {"sourcePointer": self.source_pointer,
-                                    "method": self.method, "path": self.path}},
+                                    "method": self.method, "path": self.path,
+                                    "sideEffect": self.side_effect,
+                                    "sideEffectSource": self.side_effect_source}},
         }
 
 
@@ -100,6 +106,47 @@ def _resolve(value: Any, document: dict, stack: tuple[str, ...] = (), depth: int
 
 def _object_schema() -> dict[str, Any]:
     return {"type": "object", "properties": {}, "additionalProperties": False}
+
+
+def _response_schema(operation: dict, document: dict) -> tuple[str, dict[str, Any] | None]:
+    responses = operation.get("responses")
+    if not isinstance(responses, dict):
+        return "", None
+    for status, response in sorted(responses.items()):
+        code = str(status)
+        if not (code.startswith("2") or code.upper() == "2XX"):
+            continue
+        resolved = _resolve(response, document)
+        if not isinstance(resolved, dict):
+            raise ContractError(f"Response {code} must be an object")
+        content = resolved.get("content")
+        if not isinstance(content, dict):
+            return code, None
+        media = content.get("application/json")
+        if not isinstance(media, dict) or "schema" not in media:
+            return code, None
+        schema = _resolve(media["schema"], document)
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as exc:
+            raise ContractError(f"Invalid response schema for {code}: {exc.message}") from exc
+        return code, schema
+    return "", None
+
+
+def _side_effect(operation: dict, method: str) -> tuple[str, str]:
+    explicit = operation.get("x-tool-dock-side-effect")
+    if explicit is not None:
+        if explicit not in {"read", "write", "destructive", "unknown"}:
+            raise ContractError("x-tool-dock-side-effect must be read, write, destructive, or unknown")
+        return explicit, "explicit extension"
+    if method in {"get", "head", "options"}:
+        return "read", "method inference"
+    if method == "delete":
+        return "destructive", "method inference"
+    if method in {"post", "put", "patch"}:
+        return "write", "method inference"
+    return "unknown", "method inference"
 
 
 def _operation(document: dict, path: str, method: str, item: dict, operation: dict) -> Tool:
@@ -169,8 +216,11 @@ def _operation(document: dict, path: str, method: str, item: dict, operation: di
     security = operation.get("security", document.get("security", []))
     if not isinstance(security, list):
         raise ContractError("security must be an array")
+    response_status, response_schema = _response_schema(operation, document)
+    side_effect, side_effect_source = _side_effect(operation, method)
     description = operation.get("summary") or operation.get("description") or f"{method.upper()} {path}"
-    return Tool(name, str(description), method.upper(), path, pointer, schema, copy.deepcopy(security))
+    return Tool(name, str(description), method.upper(), path, pointer, schema, copy.deepcopy(security),
+                response_status, response_schema, side_effect, side_effect_source)
 
 
 def compile_contract(document: dict[str, Any]) -> Catalog:

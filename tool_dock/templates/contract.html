@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_schema.html" import render_schema %}
+{% block title %}{{ contract.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/connections/{{ contract.connection.id }}">{{ contract.connection.name }}</a><span>/</span><a href="/app/catalogs/{{ contract.revision.id }}">v{{ contract.revision.version }}</a><span>/</span><span>{{ contract.name }}</span></div>
+<div class="page-head">
+  <div>
+    <p class="eyebrow">TOOL CONTRACT</p>
+    <h1><span class="method {{ contract.method|lower }}">{{ contract.method }}</span> {{ contract.name }}</h1>
+    <p class="sub"><code class="path">{{ contract.path }}</code> · {{ contract.description }}</p>
+  </div>
+  <a class="button primary" href="/app/contracts/{{ contract.id }}/request">按 schema 构建请求</a>
+</div>
+
+<div class="contract-grid">
+  <section class="card schema-card">
+    <div class="card-head"><div><p class="eyebrow">INPUT SCHEMA</p><h2>参数结构</h2></div><span class="mono muted">sha256 {{ contract.schema_sha256[:12] }}…</span></div>
+    <div class="schema-tree">{{ render_schema(contract.input_schema, 'input') }}</div>
+    <details class="raw-block"><summary>查看原始 JSON Schema</summary><pre>{{ contract.input_schema|pretty }}</pre></details>
+  </section>
+
+  <aside class="stack">
+    <section class="card">
+      <p class="eyebrow">TRACE</p>
+      <h3>来源与版本</h3>
+      <dl class="facts">
+        <dt>版本</dt><dd><a href="/app/catalogs/{{ contract.revision.id }}">v{{ contract.revision.version }} · {{ contract.revision.title }}</a></dd>
+        <dt>JSON Pointer</dt><dd><code>{{ contract.source_pointer }}</code></dd>
+        <dt>基础地址</dt><dd class="mono">{{ contract.connection.base_url }}</dd>
+        <dt>副作用</dt><dd><span class="risk {{ contract.side_effect }}">{{ contract.side_effect }}</span> <span class="muted">{{ contract.side_effect_source }}</span></dd>
+        <dt>认证声明</dt><dd>{% if contract.security %}<code>{{ contract.security|pretty }}</code>{% else %}未声明{% endif %}</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <p class="eyebrow">RESPONSE SCHEMA</p>
+      {% if contract.response_schema %}
+      <p class="muted">成功状态 {{ contract.response_status }}，测试完成后按该 schema 校验 JSON 响应。</p>
+      <div class="schema-tree compact-tree">{{ render_schema(contract.response_schema, 'response') }}</div>
+      {% else %}
+      <p>该操作未声明可校验的 2xx JSON 响应 schema。测试仍会记录状态码、耗时和响应体，但不会声称业务正确。</p>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+
+<section class="section">
+  <div class="section-head"><div><p class="eyebrow">TEST HISTORY</p><h2>最近测试</h2></div><span class="muted">{{ runs|length }} 条</span></div>
+  {% if runs %}
+  <div class="table-wrap card">
+    <table class="data-table"><thead><tr><th>时间</th><th>状态</th><th>耗时</th><th>响应校验</th><th>地址</th></tr></thead><tbody>
+    {% for run in runs %}
+      <tr><td>{{ run.created_at[:19] }}</td><td>{% if run.error %}<span class="status-pill bad">错误</span>{% else %}<span class="status-pill {{ 'good' if run.status_code and run.status_code < 400 else 'warn' }}">{{ run.status_code }}</span>{% endif %}</td><td>{{ run.duration_ms }} ms</td><td>{{ run.validation.state }}</td><td><a class="mono" href="/app/runs/{{ run.id }}">{{ run.url|short(56) }}</a></td></tr>
+    {% endfor %}
+    </tbody></table>
+  </div>
+  {% else %}
+  <div class="empty"><p>还没有测试记录。构建一次请求，确认地址与副作用后再执行。</p><a class="button small" href="/app/contracts/{{ contract.id }}/request">开始构建</a></div>
+  {% endif %}
+</section>
+{% endblock %}

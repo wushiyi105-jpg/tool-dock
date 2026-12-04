@@ -1,0 +1,25 @@
+{% macro render_schema(schema, name='root', required=false, depth=0) %}
+<div class="schema-node depth-{{ depth }}">
+  <div class="schema-row">
+    <span class="schema-name">{{ name }}</span>
+    {% if required %}<span class="req">必填</span>{% endif %}
+    <span class="type">{{ schema.type or ('object' if schema.get('properties') else ('array' if schema.get('items') else 'any')) }}</span>
+    {% if schema.format %}<span class="badge subtle">{{ schema.format }}</span>{% endif %}
+    {% if schema.enum %}<span class="enum">enum: {{ schema.enum|join(', ') }}</span>{% endif %}
+  </div>
+  {% if schema.description %}<p class="schema-desc">{{ schema.description }}</p>{% endif %}
+  {% if schema.default is defined %}<p class="schema-desc">默认：<code>{{ schema.default|string }}</code></p>{% endif %}
+  {% if schema.get('properties') and depth < 8 %}
+    <div class="schema-children">
+    {% set reqs = schema.required or [] %}
+    {% for key, child in schema.get('properties').items() %}
+      {{ render_schema(child, key, key in reqs, depth + 1) }}
+    {% endfor %}
+    </div>
+  {% elif schema.get('items') and depth < 8 %}
+    <div class="schema-children">{{ render_schema(schema.get('items'), '[]', false, depth + 1) }}</div>
+  {% elif (schema.get('properties') or schema.get('items')) and depth >= 8 %}
+    <p class="schema-desc muted">层级过深，请在源文档中继续核对。</p>
+  {% endif %}
+</div>
+{% endmacro %}

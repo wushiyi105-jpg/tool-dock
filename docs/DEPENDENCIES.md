@@ -1,9 +1,14 @@
 # 架构与依赖职责
 
-当前 runtime：Typer 提供标准 CLI/退出码；jsonschema 使用 Draft202012Validator 检查生成参数 schema，并在行为测试中验证样例输入。标准库没有对应 JSON Schema 验证器；不自己用 if/else 假造完整验证。开发依赖 pytest/Ruff；uv.lock 锁定解析结果。
+0.2.0 runtime：
 
-当前分层：domain/catalog 纯转换 → ports/SpecReader → adapters/JsonSpecReader → app/CatalogService → iface/CLI 装配。核心不访问网络、不读任意引用文件、不调用模型。
+- Typer 提供 CLI 与退出码；FastAPI/Uvicorn/Jinja2 提供本机工作台；python-multipart 处理文件上传。
+- jsonschema 用 Draft202012Validator 检查生成参数/响应 schema 和表单输入；不自己用 if/else 假造验证。
+- SQLAlchemy 2 + Alembic 保存连接、来源版本、工具契约、请求草稿和测试记录；SQLite 为单机首版，Windows 路径由 URL.create 处理。
+- httpx 负责受控 HTTP 测试（流式读取、超时、关闭环境代理）；测试注入 MockTransport。
+- PyYAML 仅使用 safe_load，并在入库前用 JSON 序列化拒绝别名环和非 JSON 值。
+- Playwright 仅为 UI 证据开发依赖，不进 runtime。
 
-Web 阶段沿项目标准加入 FastAPI/Uvicorn/Jinja2、SQLAlchemy/Alembic、httpx、cryptography 以及安全 YAML 读取依赖；每项新增时写用途和锁版本。MCP HTTP 客户端优先评估官方 SDK 的协议与分页实现，选择实际适用的版本，不导入上游业务代码。不要在没有实际 Web/模型入口时先宣称依赖齐全即产品完成。
+分层：`domain` 纯转换/请求构建 → `ports` 只声明实际使用的方法 → `adapters` 实现文件、SQLite、httpx → `app` 编排导入与测试 → `iface` 装配 Web/CLI。`domain`/`app` 不导入 FastAPI、SQLAlchemy 或模型 SDK。
 
-共享范围限于明确的账户/密钥/确认/租约机制，实际实现先核对行为证据；工具契约、参数构建、业务检查、UI 与产物按 Tool Dock 原创。引用事实层不依赖模型；模型通过 ports 与版本化工具执行器接入。源输入、传输、模型、数据库和应用任务分别有端口，具体装配在 iface。
+边界：当前没有 cryptography/BYOK、MCP 客户端或模型调用；模型设置页只是边界说明。后续加入密钥加密、MCP 协议和四项能力时，继续用端口隔离，不把业务 UI 接到任意 URL、任意命令或未登记工具。源输入、传输、模型、数据库和应用任务分别有端口，具体装配在 iface。

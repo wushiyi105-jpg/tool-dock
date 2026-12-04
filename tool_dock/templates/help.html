@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}帮助{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">HELP &amp; BOUNDARIES</p><h1>帮助</h1><p class="sub">导入支持范围、失败恢复、数据位置和当前未实现能力。</p></div></div>
+<div class="help-grid">
+  <section class="card"><h2>导入失败</h2><p>先看错误里的 JSON Pointer。远程 `$ref`、递归引用、带 siblings 的引用和非 JSON body 会阻断；这些结构不能被悄悄简化。</p></section>
+  <section class="card"><h2>请求失败</h2><p>检查基础地址、路径参数、查询编码与目标主机。本机/私有地址只有在显式开启本地测试时才允许；云元数据地址始终拒绝。</p></section>
+  <section class="card"><h2>响应校验</h2><p>`no_schema` 表示源文档没有声明 2xx JSON schema，不代表响应正确。`fail` 会列出具体 JSON 路径。</p></section>
+  <section class="card"><h2>数据与恢复</h2><p>数据保存在本机 SQLite。旧版本、旧请求和旧测试通过稳定 ID 回访；同一来源哈希不会重复建版本。</p></section>
+  <section class="card"><h2>未实现</h2><p>MCP 在线目录发现、stdio 服务、模型判断/解释/生成/规划、接入包导出尚未完成。CLI 导出的 MCP tools/list 形状不是在线 MCP 服务。</p></section>
+  <section class="card"><h2>联系</h2><p>罗之之 · 15071889700 · GitHub <a href="https://github.com/wushiyi105-jpg">wushiyi105-jpg</a></p></section>
+</div>
+{% endblock %}

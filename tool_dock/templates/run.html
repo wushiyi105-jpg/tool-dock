@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}测试结果 · {{ run.id }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/contracts/{{ run.contract.id }}">{{ run.contract.name }}</a><span>/</span><span>{{ run.id }}</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">TEST RUN</p><h1>测试结果</h1><p class="sub"><span class="mono">{{ run.id }}</span> · {{ run.created_at[:19] }}</p></div>
+  <a class="button" href="/app/contracts/{{ run.contract.id }}/request?draft={{ run.draft_id }}">再测一次</a>
+</div>
+<div class="result-banner {{ 'bad' if run.error else ('warn' if not run.status_code or run.status_code >= 400 else 'good') }}">
+  {% if run.error %}
+    <strong>请求失败</strong><span>{{ run.error }}</span>
+  {% else %}
+    <strong>{{ run.status_code }}</strong><span>{{ run.method }} · {{ run.duration_ms }} ms</span><span>响应校验：{{ run.validation.message }}</span>
+  {% endif %}
+</div>
+
+<div class="run-grid">
+  <section class="card">
+    <p class="eyebrow">REQUEST</p>
+    <div class="request-line"><span class="method {{ run.method|lower }}">{{ run.method }}</span><code class="url">{{ run.url }}</code></div>
+    <h3>请求头（已遮蔽）</h3><pre class="code-block">{{ run.request_headers|pretty }}</pre>
+    {% if run.request_body %}<h3>请求体</h3><pre class="code-block">{{ run.request_body|pretty }}</pre>{% endif %}
+  </section>
+  <section class="card">
+    <p class="eyebrow">RESPONSE</p>
+    <div class="response-status"><span class="status-pill {{ 'good' if run.status_code and run.status_code < 400 else 'warn' }}">{{ run.status_code or '—' }}</span><span class="muted">{{ run.duration_ms }} ms</span></div>
+    <h3>响应头</h3><pre class="code-block">{{ run.response_headers|pretty }}</pre>
+    <h3>响应体</h3><pre class="code-block response-body">{{ run.response_body|pretty or '（空响应）' }}</pre>
+  </section>
+</div>
+
+<section class="card validation-card">
+  <div class="card-head"><div><p class="eyebrow">VALIDATION</p><h2>响应 schema 校验</h2></div><span class="status-pill {{ 'good' if run.validation.state == 'pass' else ('warn' if run.validation.state in ['no_schema', 'skipped'] else 'bad') }}">{{ run.validation.state }}</span></div>
+  <p>{{ run.validation.message }}</p>
+  {% if run.validation.truncated %}<p class="muted">响应体超过 256 KiB，记录已截断；校验只针对已记录部分。</p>{% endif %}
+  {% if run.validation.errors %}
+  <div class="issue-list">
+    {% for error in run.validation.errors %}<div class="issue blocking"><span class="issue-mark">!</span><div><code>{{ error.path or 'root' }}</code><p>{{ error.message }}</p></div></div>{% endfor %}
+  </div>
+  {% endif %}
+  <p class="muted">HTTP 200 只说明传输成功；业务正确仍需对照响应 schema、来源与人工核对。</p>
+</section>
+{% endblock %}

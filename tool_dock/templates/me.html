@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}个人主页{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">LOCAL PROFILE</p><h1>个人主页</h1><p class="sub">本机单用户模式，不伪造登录、成员或团队权限。</p></div></div>
+<div class="two-col">
+  <section class="card"><div class="profile-head"><span class="avatar">罗</span><div><h2>罗之之</h2><p class="muted">Tool Dock 本机使用者</p></div></div><dl class="facts"><dt>运行模式</dt><dd>localhost / 单人</dd><dt>数据位置</dt><dd class="mono">data/tool_dock.db</dd><dt>联系方式</dt><dd>15071889700</dd></dl></section>
+  <aside class="stack"><section class="card"><p class="eyebrow">CURRENT WORK</p><h3>继续当前目录</h3><p>从工作区选择一个工具契约，核对 schema 或继续未完成的请求。</p><a class="button small" href="/app">打开工作区</a></section><section class="card"><p class="eyebrow">BOUNDARY</p><p class="muted">公网团队模式尚未实现；在补齐认证、隔离和审计前，不宣称支持多人协作。</p></section></aside>
+</div>
+{% endblock %}

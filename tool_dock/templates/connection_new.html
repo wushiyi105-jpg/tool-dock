@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}导入契约{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">NEW CONNECTION</p><h1>导入契约</h1><p class="sub">上传或粘贴一份有界的 OpenAPI 3.1 JSON/YAML；本页不会访问文档里的服务器或引用地址。</p></div>
+</div>
+{% if error %}<div class="alert error"><strong>导入未完成</strong><span>{{ error }}</span></div>{% endif %}
+<form class="two-col form-layout" method="post" action="/app/connections/new" enctype="multipart/form-data">
+  <section class="card form-card">
+    <label class="field"><span>连接名称</span><input name="name" value="{{ form.get('name','') }}" placeholder="例如：订单 API · 生产契约" maxlength="160"></label>
+    <label class="field"><span>API 基础地址</span><input name="base_url" value="{{ form.get('base_url','') }}" placeholder="https://api.example.com/v1" required><small>只允许 http(s)，不能内嵌凭据。请求页还会再次检查目标地址。</small></label>
+    <label class="field"><span>选择文件</span><input type="file" name="source_file" accept=".json,.yaml,.yml,application/json,text/yaml"></label>
+    <div class="or"><span>或粘贴文档</span></div>
+    <label class="field"><span>OpenAPI 文档</span><textarea class="code-input" name="source_text" rows="16" placeholder='{"openapi":"3.1.1", ...}'>{{ form.get('source_text','') }}</textarea><small>最大 2 MiB。YAML 仅使用 safe_load，别名或非 JSON 值会被拒绝。</small></label>
+    <div class="form-actions"><button class="button primary" type="submit">解析并建立 v1</button><a class="button quiet" href="/app/connections">取消</a></div>
+  </section>
+  <aside class="stack">
+    <section class="card note-card">
+      <p class="eyebrow">SUPPORTED SUBSET</p>
+      <h2>首版明确支持</h2>
+      <ul class="ticks">
+        <li>OpenAPI 3.1.x，JSON 或安全 YAML</li>
+        <li>path/query/header/cookie 参数分组</li>
+        <li>单个 application/json 请求体</li>
+        <li>本地 JSON Pointer 引用与来源记录</li>
+      </ul>
+      <p class="muted">递归引用、远程引用、带 siblings 的引用、非 JSON body 会留下阻断项，不会被悄悄裁掉。</p>
+    </section>
+    <section class="card">
+      <p class="eyebrow">SAMPLE</p>
+      <h3>先用仓库示例</h3>
+      <p>`examples/order-api.json` 有三个操作：列表、创建和取消订单。把基础地址改成你自己的 mock 地址即可测试。</p>
+      <code class="inline-code">uv run tool-dock inspect examples/order-api.json</code>
+    </section>
+  </aside>
+</form>
+{% endblock %}

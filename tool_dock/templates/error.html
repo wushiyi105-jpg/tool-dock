@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="empty large"><p class="eyebrow">ERROR {{ title }}</p><h1>{{ title }}</h1><p>{{ message }}</p><div class="actions"><a class="button primary" href="/app">回到工作区</a><a class="button quiet" href="/app/connections">连接库</a></div></div>
+{% endblock %}
