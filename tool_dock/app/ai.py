@@ -293,30 +293,115 @@ class AiService:
         return build_inventory(revision, connection, contracts), revision, contracts
 
     def _resolve_pointer(self, revision: dict[str, Any], pointer: str) -> Any:
-        pointer = pointer.strip()
-        if pointer and not pointer.startswith("/"):
-            raise AiToolError("JSON Pointer 必须以 / 开头")
+        """Resolve a JSON Pointer without granting document-root access."""
+        document = self._revision_document(revision)
+        tokens = self._pointer_tokens(pointer)
+        return self._pointer_value(document, tokens, pointer)
+
+    @staticmethod
+    def _revision_document(revision: dict[str, Any]) -> Any:
         try:
-            document = json.loads(revision["source_text"])
+            return json.loads(revision["source_text"])
         except ValueError:
             try:
-                document = yaml.safe_load(revision["source_text"])
+                return yaml.safe_load(revision["source_text"])
             except yaml.YAMLError as exc:
                 raise AiToolError(f"源文档无法解析为 JSON/YAML：{exc}") from exc
+
+    @staticmethod
+    def _pointer_tokens(pointer: str) -> tuple[str, ...]:
+        text = str(pointer or "").strip()
+        if text in {"", "#", "/"}:
+            raise AiToolError("resolve_pointer 不允许读取文档根节点，请指定已确认契约内的指针")
+        if text.startswith("#"):
+            text = text[1:]
+        if not text.startswith("/"):
+            raise AiToolError("JSON Pointer 必须以 / 或 #/ 开头")
+        tokens: list[str] = []
+        for raw in text.split("/")[1:]:
+            index = 0
+            while index < len(raw):
+                if raw[index] == "~":
+                    if index + 1 >= len(raw) or raw[index + 1] not in {"0", "1"}:
+                        raise AiToolError(f"JSON Pointer 含非法转义：{pointer}")
+                    index += 2
+                else:
+                    index += 1
+            tokens.append(raw.replace("~1", "/").replace("~0", "~"))
+        return tuple(tokens)
+
+    @staticmethod
+    def _pointer_value(document: Any, tokens: tuple[str, ...], display: str) -> Any:
         current = document
-        for raw in pointer.split("/")[1:] if pointer else []:
-            token = raw.replace("~1", "/").replace("~0", "~")
+        for token in tokens:
             if isinstance(current, list):
                 try:
                     current = current[int(token)]
                 except (ValueError, IndexError) as exc:
-                    raise AiToolError(f"JSON Pointer 越界：{pointer}") from exc
+                    raise AiToolError(f"JSON Pointer 越界：{display}") from exc
             elif isinstance(current, dict) and token in current:
                 current = current[token]
             else:
-                raise AiToolError(f"JSON Pointer 不存在：{pointer}")
+                raise AiToolError(f"JSON Pointer 不存在：{display}")
         text = json.dumps(current, ensure_ascii=False, default=str)
         return current if len(text) <= 6000 else {"truncated": True, "preview": text[:6000]}
+
+    @staticmethod
+    def _escape_pointer_token(token: str) -> str:
+        return token.replace("~", "~0").replace("/", "~1")
+
+    def _source_scope_tokens(self, document: Any, contract: dict[str, Any]) -> list[tuple[str, ...]]:
+        """Return the contract root plus local refs reachable only from that root."""
+        root = self._pointer_tokens(str(contract.get("source_pointer", "")))
+        self._pointer_value(document, root, "#/" + "/".join(
+            self._escape_pointer_token(token) for token in root))
+        roots = [root]
+        seen = {root}
+        queue = [root]
+        while queue and len(roots) < 64:
+            node = self._pointer_value(document, queue.pop(0), "#/")
+            refs: list[tuple[str, ...]] = []
+
+            def walk(value: Any, depth: int = 0) -> None:
+                if depth > 24:
+                    return
+                if isinstance(value, dict):
+                    ref = value.get("$ref")
+                    if isinstance(ref, str) and ref.startswith("#/"):
+                        try:
+                            refs.append(self._pointer_tokens(ref))
+                        except AiToolError:
+                            pass
+                    for child in value.values():
+                        walk(child, depth + 1)
+                elif isinstance(value, list):
+                    for child in value:
+                        walk(child, depth + 1)
+
+            walk(node)
+            for ref in refs:
+                if ref in seen:
+                    continue
+                self._pointer_value(document, ref, "#/" + "/".join(
+                    self._escape_pointer_token(token) for token in ref))
+                seen.add(ref)
+                roots.append(ref)
+                queue.append(ref)
+        return roots
+
+    def source_scope(self, revision: dict[str, Any], contract: dict[str, Any]) -> list[str]:
+        document = self._revision_document(revision)
+        return ["#/" + "/".join(self._escape_pointer_token(token) for token in root)
+                for root in self._source_scope_tokens(document, contract)]
+
+    def _resolve_contract_pointer(self, revision: dict[str, Any], contract: dict[str, Any],
+                                  pointer: str) -> Any:
+        requested = self._pointer_tokens(pointer)
+        document = self._revision_document(revision)
+        roots = self._source_scope_tokens(document, contract)
+        if not any(requested[:len(root)] == root for root in roots):
+            raise AiToolError("resolve_pointer 只允许读取已确认契约的来源节点及其依赖闭包")
+        return self._pointer_value(document, requested, pointer)
 
     @staticmethod
     def _redact(value: Any) -> Any:
@@ -355,10 +440,12 @@ class AiService:
                 "security": item.get("security", []),
             }
         if action == "resolve_pointer":
-            if contract_id and contract_id not in by_id:
+            item = by_id.get(contract_id)
+            if not item:
                 raise AiToolError("resolve_pointer 只允许本次确认范围内的契约")
-            return {"pointer": str(args.get("pointer", "")),
-                    "value": self._resolve_pointer(revision, str(args.get("pointer", "")))}
+            pointer = str(args.get("pointer", ""))
+            return {"contract_id": item["id"], "pointer": pointer,
+                    "value": self._resolve_contract_pointer(revision, item, pointer)}
         if action == "validate_arguments":
             item = by_id.get(contract_id)
             if not item:
@@ -431,10 +518,19 @@ class AiService:
             return {"reason": str(args.get("reason", ""))[:500]}
         raise AiToolError(f"未登记的只读工具：{action}")
 
+    def _save_checkpoint(self, task: dict[str, Any], owner: str,
+                         checkpoint: dict[str, Any], step: str) -> None:
+        if not self.store.save_ai_checkpoint(task["id"], owner, step, checkpoint, time.time()):
+            raise AiTaskConflict("检查点写入失败：任务已取消、租约失效或被其他执行者接管")
+
     def _plan(self, task: dict[str, Any], owner: str, checkpoint: dict[str, Any],
               inventory: dict[str, Any], evidence: dict[str, Any],
               revision: dict[str, Any], contracts: list[dict[str, Any]]) -> None:
-        for round_number in range(2):
+        if checkpoint.get("plan_done"):
+            return
+        start = int(checkpoint.get("plan_rounds", 0) or 0)
+        start = max(0, min(start, 2))
+        for round_number in range(start, 2):
             plan = self._call(task, owner, checkpoint, "plan", {
                 "inventory": inventory, "observations": checkpoint["observations"],
                 "extra": {"evidence": evidence},
@@ -444,8 +540,11 @@ class AiService:
                 "round": round_number + 1, "action": normalized["action"],
                 "args": normalized["args"], "reason": normalized["reason"],
             })
+            checkpoint["plan_rounds"] = round_number + 1
             if normalized["action"] == "finish":
                 checkpoint["finish_reason"] = normalized["reason"]
+                checkpoint["plan_done"] = True
+                self._save_checkpoint(task, owner, checkpoint, "plan")
                 break
             try:
                 result = self._execute_tool(task, revision, contracts,
@@ -456,50 +555,74 @@ class AiService:
             else:
                 checkpoint["observations"].append(compact_observation(
                     normalized["action"], normalized["args"], result))
-            self.store.save_ai_checkpoint(task["id"], owner, "plan", checkpoint)
+            self._save_checkpoint(task, owner, checkpoint, "plan")
+        else:
+            checkpoint["plan_done"] = True
+            self._save_checkpoint(task, owner, checkpoint, "plan")
 
     def _execute(self, task: dict[str, Any], owner: str, checkpoint: dict[str, Any]) -> None:
         existing = self.store.get_ai_result_for_task(task["id"])
         if existing:
-            self.store.complete_ai_task(task["id"], owner, existing["id"])
+            if not self.store.complete_ai_task(task["id"], owner, existing["id"], time.time()):
+                raise AiTaskConflict("已有成品但任务租约已失效，未改写任务状态")
             return
         inventory, revision, contracts = self._inventory(task)
         checkpoint["inventory"] = inventory
+        if checkpoint.get("config_fingerprint") != task["config_fingerprint"]:
+            for key in ("judge_result", "explain_result", "generate_result"):
+                checkpoint.pop(key, None)
+            checkpoint["config_fingerprint"] = task["config_fingerprint"]
         contract_ids = [item["id"] for item in contracts]
         evidence = self._evidence(task["revision_id"], contract_ids)
         known = self._known_ids(task["revision_id"], contract_ids)
 
         checkpoint["phase"] = "plan"
         checkpoint["stage"] = "规划只读检查"
-        self.store.save_ai_checkpoint(task["id"], owner, "plan", checkpoint)
-        self._plan(task, owner, checkpoint, inventory, evidence, revision, contracts)
+        if not checkpoint.get("plan_done"):
+            self._save_checkpoint(task, owner, checkpoint, "plan")
+            self._plan(task, owner, checkpoint, inventory, evidence, revision, contracts)
 
-        checkpoint["phase"] = "judge"
-        checkpoint["stage"] = "判断接入缺口"
-        self.store.save_ai_checkpoint(task["id"], owner, "judge", checkpoint)
-        judge_raw = self._call(task, owner, checkpoint, "judge", {
-            "inventory": inventory, "observations": checkpoint["observations"],
-            "extra": {"evidence": evidence},
-        })
-        judged = normalize_judge(json.dumps(judge_raw, ensure_ascii=False), known, set(contract_ids))
+        if checkpoint.get("judge_result"):
+            judged = checkpoint["judge_result"]
+        else:
+            checkpoint["phase"] = "judge"
+            checkpoint["stage"] = "判断接入缺口"
+            self._save_checkpoint(task, owner, checkpoint, "judge")
+            judge_raw = self._call(task, owner, checkpoint, "judge", {
+                "inventory": inventory, "observations": checkpoint["observations"],
+                "extra": {"evidence": evidence},
+            })
+            judged = normalize_judge(json.dumps(judge_raw, ensure_ascii=False), known, set(contract_ids))
+            checkpoint["judge_result"] = judged
+            self._save_checkpoint(task, owner, checkpoint, "judge")
 
-        checkpoint["phase"] = "explain"
-        checkpoint["stage"] = "解释字段与响应"
-        self.store.save_ai_checkpoint(task["id"], owner, "explain", checkpoint)
-        explain_raw = self._call(task, owner, checkpoint, "explain", {
-            "inventory": inventory, "observations": checkpoint["observations"],
-            "extra": {"evidence": evidence, "judge": judged},
-        })
-        explained = normalize_explain(json.dumps(explain_raw, ensure_ascii=False), known, set(contract_ids))
+        if checkpoint.get("explain_result"):
+            explained = checkpoint["explain_result"]
+        else:
+            checkpoint["phase"] = "explain"
+            checkpoint["stage"] = "解释字段与响应"
+            self._save_checkpoint(task, owner, checkpoint, "explain")
+            explain_raw = self._call(task, owner, checkpoint, "explain", {
+                "inventory": inventory, "observations": checkpoint["observations"],
+                "extra": {"evidence": evidence, "judge": judged},
+            })
+            explained = normalize_explain(json.dumps(explain_raw, ensure_ascii=False), known, set(contract_ids))
+            checkpoint["explain_result"] = explained
+            self._save_checkpoint(task, owner, checkpoint, "explain")
 
-        checkpoint["phase"] = "generate"
-        checkpoint["stage"] = "生成接入说明"
-        self.store.save_ai_checkpoint(task["id"], owner, "generate", checkpoint)
-        generate_raw = self._call(task, owner, checkpoint, "generate", {
-            "inventory": inventory, "observations": checkpoint["observations"],
-            "extra": {"evidence": evidence, "judge": judged, "explain": explained},
-        })
-        generated = normalize_generate(json.dumps(generate_raw, ensure_ascii=False), known, set(contract_ids))
+        if checkpoint.get("generate_result"):
+            generated = checkpoint["generate_result"]
+        else:
+            checkpoint["phase"] = "generate"
+            checkpoint["stage"] = "生成接入说明"
+            self._save_checkpoint(task, owner, checkpoint, "generate")
+            generate_raw = self._call(task, owner, checkpoint, "generate", {
+                "inventory": inventory, "observations": checkpoint["observations"],
+                "extra": {"evidence": evidence, "judge": judged, "explain": explained},
+            })
+            generated = normalize_generate(json.dumps(generate_raw, ensure_ascii=False), known, set(contract_ids))
+            checkpoint["generate_result"] = generated
+            self._save_checkpoint(task, owner, checkpoint, "generate")
 
         uncertainties = []
         seen_markers: set[str] = set()
@@ -529,25 +652,21 @@ class AiService:
         }
         if len(json.dumps(result_payload, ensure_ascii=False, default=str)) > MAX_RESULT_BYTES:
             raise ModelFailure("复核结果超过 500 KB，拒绝保存")
-        result = self.store.create_ai_result(
-            task["id"], task["revision_id"], self.config_summary(), result_payload)
-        checkpoint["phase"] = "done"
-        checkpoint["stage"] = "已完成"
-        checkpoint["result_id"] = result["id"]
-        checkpoint.pop("_revision", None)
-        checkpoint.pop("_contracts", None)
-        self.store.save_ai_checkpoint(task["id"], owner, "completed", checkpoint)
-        self.store.complete_ai_task(task["id"], owner, result["id"])
+        checkpoint["phase"] = "finalizing"
+        checkpoint["stage"] = "写入成品"
+        self._save_checkpoint(task, owner, checkpoint, "finalizing")
+        result = self.store.finalize_ai_result(
+            task["id"], task["revision_id"], self.config_summary(), result_payload,
+            owner, time.time(), checkpoint=checkpoint,
+        )
+        if not result:
+            raise AiTaskConflict("任务在成品写入窗口被取消、租约失效或被接管，成品未保存")
 
     def run(self, task_id: str) -> None:
         owner = uuid.uuid4().hex
         now = time.time()
         task = self.store.get_ai_task(task_id)
         if not task:
-            return
-        existing = self.store.get_ai_result_for_task(task_id)
-        if existing:
-            self.store.complete_ai_task(task_id, owner, existing["id"])
             return
         if task.get("cancel_requested"):
             self.store.cancel_ai_task(task_id)
@@ -568,17 +687,18 @@ class AiService:
         except AiConfigChanged as exc:
             latest = self.store.get_ai_task(task_id)
             paused = dict(latest.get("checkpoint") or {}) if latest else checkpoint
-            self.store.pause_ai_for_config(task_id, owner, paused, str(exc))
+            self.store.pause_ai_for_config(task_id, owner, paused, str(exc), time.time())
         except (AiBudgetError, AiError) as exc:
             if self.store.ai_task_cancelled(task_id):
                 self.store.cancel_ai_task(task_id)
             else:
-                self.store.fail_ai_task(task_id, owner, str(exc))
+                self.store.fail_ai_task(task_id, owner, str(exc), time.time())
         except Exception as exc:  # pragma: no cover - defensive task boundary
             if self.store.ai_task_cancelled(task_id):
                 self.store.cancel_ai_task(task_id)
             else:
-                self.store.fail_ai_task(task_id, owner, f"{type(exc).__name__}: {exc}")
+                self.store.fail_ai_task(task_id, owner, f"{type(exc).__name__}: {exc}",
+                                        time.time())
 
     def cancel(self, task_id: str) -> None:
         if not self.store.get_ai_task(task_id):

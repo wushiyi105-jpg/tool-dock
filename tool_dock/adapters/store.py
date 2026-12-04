@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import secrets
+import time
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from tool_dock.adapters.db import (
@@ -23,6 +24,7 @@ from tool_dock.adapters.db import (
     ToolContractRow,
     now_iso,
 )
+from tool_dock.domain.ai import AiTaskConflict
 
 
 def _id(prefix: str) -> str:
@@ -360,26 +362,28 @@ class SqlStore:
 
     def acquire_ai_task(self, task_id: str, owner: str, now: float, lease_until: float,
                         deadline_at: float) -> bool:
+        """Atomically claim a task; no read-check-write window is allowed."""
         with self._session() as session, session.begin():
-            row = session.get(AiTaskRow, task_id)
-            if row is None:
-                return False
-            if row.status in {"completed", "cancelled"}:
-                return False
-            if row.cancel_requested:
-                return False
-            if row.lease_until and row.lease_until > now:
-                return False
-            if row.attempts >= row.max_attempts:
-                return False
-            row.lease_owner = owner
-            row.lease_until = lease_until
-            row.attempts += 1
-            row.status = "running"
-            row.error = ""
-            row.deadline_at = deadline_at
-            row.updated_at = now_iso()
-            return True
+            result = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.status.notin_(("completed", "cancelled")),
+                    AiTaskRow.cancel_requested.is_(False),
+                    or_(AiTaskRow.lease_until == 0.0, AiTaskRow.lease_until <= now),
+                    AiTaskRow.attempts < AiTaskRow.max_attempts,
+                )
+                .values(
+                    lease_owner=owner,
+                    lease_until=lease_until,
+                    attempts=AiTaskRow.attempts + 1,
+                    status="running",
+                    error="",
+                    deadline_at=deadline_at,
+                    updated_at=now_iso(),
+                )
+            )
+            return result.rowcount == 1
 
     def holds_ai_lease(self, task_id: str, owner: str, now: float) -> bool:
         with self._session() as session:
@@ -389,37 +393,53 @@ class SqlStore:
 
     def renew_ai_lease(self, task_id: str, owner: str, now: float, lease_until: float) -> bool:
         with self._session() as session, session.begin():
-            row = session.get(AiTaskRow, task_id)
-            if row is None or row.lease_owner != owner or row.lease_until <= now:
-                return False
-            row.lease_until = lease_until
-            row.updated_at = now_iso()
-            return True
+            result = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.lease_owner == owner,
+                    AiTaskRow.status == "running",
+                    AiTaskRow.cancel_requested.is_(False),
+                    AiTaskRow.lease_until > now,
+                )
+                .values(lease_until=lease_until, updated_at=now_iso())
+            )
+            return result.rowcount == 1
 
     def reserve_ai_model_attempt(self, task_id: str, owner: str, now: float, max_calls: int) -> bool:
         with self._session() as session, session.begin():
-            row = session.get(AiTaskRow, task_id)
-            if row is None or row.lease_owner != owner or row.lease_until <= now:
-                return False
-            if row.status != "running" or row.cancel_requested:
-                return False
-            if row.deadline_at and row.deadline_at <= now:
-                return False
-            if row.model_attempts >= max_calls:
-                return False
-            row.model_attempts += 1
-            row.updated_at = now_iso()
-            return True
+            result = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.lease_owner == owner,
+                    AiTaskRow.status == "running",
+                    AiTaskRow.cancel_requested.is_(False),
+                    AiTaskRow.lease_until > now,
+                    or_(AiTaskRow.deadline_at == 0.0, AiTaskRow.deadline_at > now),
+                    AiTaskRow.model_attempts < max_calls,
+                )
+                .values(model_attempts=AiTaskRow.model_attempts + 1, updated_at=now_iso())
+            )
+            return result.rowcount == 1
 
-    def save_ai_checkpoint(self, task_id: str, owner: str, step: str, checkpoint: dict[str, Any]) -> bool:
+    def save_ai_checkpoint(self, task_id: str, owner: str, step: str,
+                           checkpoint: dict[str, Any], now: float | None = None) -> bool:
+        """Checkpoint writes require the current owner, running state and live lease."""
+        current = time.time() if now is None else now
         with self._session() as session, session.begin():
-            row = session.get(AiTaskRow, task_id)
-            if row is None or row.lease_owner != owner:
-                return False
-            row.checkpoint = checkpoint
-            row.step = step[:80]
-            row.updated_at = now_iso()
-            return True
+            result = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.lease_owner == owner,
+                    AiTaskRow.status == "running",
+                    AiTaskRow.cancel_requested.is_(False),
+                    AiTaskRow.lease_until > current,
+                )
+                .values(checkpoint=checkpoint, step=step[:80], updated_at=now_iso())
+            )
+            return result.rowcount == 1
 
     def record_ai_model_call(self, task_id: str, capability: str, request: dict[str, Any],
                              response: dict[str, Any], duration_ms: int, error: str = "",
@@ -449,19 +469,65 @@ class SqlStore:
                 row.model_successes += 1
                 row.updated_at = now_iso()
 
-    def create_ai_result(self, task_id: str, revision_id: str, config_summary: dict[str, Any],
-                         result: dict[str, Any]) -> dict[str, Any]:
+    def finalize_ai_result(
+        self, task_id: str, revision_id: str, config_summary: dict[str, Any],
+        result: dict[str, Any], owner: str, now: float,
+        checkpoint: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        """Write the only result and the completed state in one guarded transaction.
+
+        The first conditional update claims the finalization window. If the owner
+        lost the lease or the task was cancelled, no result row is written.
+        """
         with self._session() as session, session.begin():
+            claimed = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.lease_owner == owner,
+                    AiTaskRow.status == "running",
+                    AiTaskRow.cancel_requested.is_(False),
+                    AiTaskRow.lease_until > now,
+                    AiTaskRow.result_id == "",
+                )
+                .values(step="finalizing", updated_at=now_iso())
+            )
+            if claimed.rowcount != 1:
+                return None
+
             existing = session.execute(
                 select(AiResultRow).where(AiResultRow.task_id == task_id)
             ).scalar_one_or_none()
             if existing is not None:
-                return _row(existing) or {}
-            row = AiResultRow(
-                id=_id("air_"), task_id=task_id, revision_id=revision_id,
-                config_summary=config_summary, result=result, created_at=now_iso(),
+                row = existing
+            else:
+                row = AiResultRow(
+                    id=_id("air_"), task_id=task_id, revision_id=revision_id,
+                    config_summary=config_summary, result=result, created_at=now_iso(),
+                )
+                session.add(row)
+
+            values: dict[str, Any] = {
+                "status": "completed", "step": "completed", "result_id": row.id,
+                "lease_until": 0.0, "updated_at": now_iso(),
+            }
+            if checkpoint is not None:
+                values["checkpoint"] = {
+                    **checkpoint, "phase": "done", "stage": "已完成", "result_id": row.id,
+                }
+            completed = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.lease_owner == owner,
+                    AiTaskRow.status == "running",
+                    AiTaskRow.cancel_requested.is_(False),
+                    AiTaskRow.result_id == "",
+                )
+                .values(**values)
             )
-            session.add(row)
+            if completed.rowcount != 1:
+                raise AiTaskConflict("任务在成品写入窗口被取消或接管，整笔回滚")
             return _row(row) or {}
 
     def get_ai_result(self, result_id: str) -> dict[str, Any] | None:
@@ -488,26 +554,45 @@ class SqlStore:
             ).scalar_one_or_none()
             return _row(row)
 
-    def complete_ai_task(self, task_id: str, owner: str, result_id: str) -> None:
+    def complete_ai_task(self, task_id: str, owner: str, result_id: str,
+                         now: float | None = None) -> bool:
+        current = time.time() if now is None else now
         with self._session() as session, session.begin():
-            row = session.get(AiTaskRow, task_id)
-            if row is None or row.lease_owner != owner:
-                return
-            row.status = "completed"
-            row.step = "completed"
-            row.result_id = result_id
-            row.lease_until = 0.0
-            row.updated_at = now_iso()
+            result = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.lease_owner == owner,
+                    AiTaskRow.status == "running",
+                    AiTaskRow.cancel_requested.is_(False),
+                    AiTaskRow.lease_until > current,
+                )
+                .values(
+                    status="completed", step="completed", result_id=result_id,
+                    lease_until=0.0, updated_at=now_iso(),
+                )
+            )
+            return result.rowcount == 1
 
-    def fail_ai_task(self, task_id: str, owner: str, message: str) -> None:
+    def fail_ai_task(self, task_id: str, owner: str, message: str,
+                     now: float | None = None) -> bool:
+        current = time.time() if now is None else now
         with self._session() as session, session.begin():
-            row = session.get(AiTaskRow, task_id)
-            if row is None or row.lease_owner != owner:
-                return
-            row.status = "failed"
-            row.error = message[:2000]
-            row.lease_until = 0.0
-            row.updated_at = now_iso()
+            result = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.lease_owner == owner,
+                    AiTaskRow.status == "running",
+                    AiTaskRow.cancel_requested.is_(False),
+                    AiTaskRow.lease_until > current,
+                )
+                .values(
+                    status="failed", error=message[:2000], lease_until=0.0,
+                    updated_at=now_iso(),
+                )
+            )
+            return result.rowcount == 1
 
     def request_ai_cancel(self, task_id: str) -> None:
         with self._session() as session, session.begin():
@@ -534,47 +619,59 @@ class SqlStore:
 
     def prepare_ai_resume(self, task_id: str, now: float, deadline_at: float) -> bool:
         with self._session() as session, session.begin():
-            row = session.get(AiTaskRow, task_id)
-            if row is None or row.status in {"completed", "cancelled"}:
-                return False
-            if row.attempts >= row.max_attempts:
-                return False
-            if row.status == "running" and row.lease_until > now:
-                return False
-            row.status = "queued"
-            row.lease_owner = ""
-            row.lease_until = 0.0
-            row.deadline_at = deadline_at
-            row.error = ""
-            row.updated_at = now_iso()
-            return True
+            result = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.status.notin_(("completed", "cancelled")),
+                    AiTaskRow.attempts < AiTaskRow.max_attempts,
+                    or_(AiTaskRow.status != "running", AiTaskRow.lease_until <= now),
+                    AiTaskRow.cancel_requested.is_(False),
+                )
+                .values(
+                    status="queued", lease_owner="", lease_until=0.0,
+                    deadline_at=deadline_at, error="", updated_at=now_iso(),
+                )
+            )
+            return result.rowcount == 1
 
     def requeue_ai_task(self, task_id: str, config_fingerprint: str, deadline_at: float) -> bool:
         with self._session() as session, session.begin():
-            row = session.get(AiTaskRow, task_id)
-            if row is None or row.status not in {"paused", "failed", "queued"}:
-                return False
-            if row.cancel_requested or row.attempts >= row.max_attempts:
-                return False
-            row.status = "queued"
-            row.config_fingerprint = config_fingerprint
-            row.deadline_at = deadline_at
-            row.error = ""
-            row.lease_owner = ""
-            row.lease_until = 0.0
-            row.updated_at = now_iso()
-            return True
+            result = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.status.in_(("paused", "failed", "queued")),
+                    AiTaskRow.cancel_requested.is_(False),
+                    AiTaskRow.attempts < AiTaskRow.max_attempts,
+                )
+                .values(
+                    status="queued", config_fingerprint=config_fingerprint,
+                    deadline_at=deadline_at, error="", lease_owner="",
+                    lease_until=0.0, updated_at=now_iso(),
+                )
+            )
+            return result.rowcount == 1
 
-    def pause_ai_for_config(self, task_id: str, owner: str, checkpoint: dict[str, Any], message: str) -> None:
+    def pause_ai_for_config(self, task_id: str, owner: str, checkpoint: dict[str, Any],
+                            message: str, now: float | None = None) -> bool:
+        current = time.time() if now is None else now
         with self._session() as session, session.begin():
-            row = session.get(AiTaskRow, task_id)
-            if row is None or row.lease_owner != owner:
-                return
-            row.status = "paused"
-            row.checkpoint = checkpoint
-            row.error = message[:2000]
-            row.lease_until = 0.0
-            row.updated_at = now_iso()
+            result = session.execute(
+                update(AiTaskRow)
+                .where(
+                    AiTaskRow.id == task_id,
+                    AiTaskRow.lease_owner == owner,
+                    AiTaskRow.status == "running",
+                    AiTaskRow.cancel_requested.is_(False),
+                    AiTaskRow.lease_until > current,
+                )
+                .values(
+                    status="paused", checkpoint=checkpoint, error=message[:2000],
+                    lease_until=0.0, updated_at=now_iso(),
+                )
+            )
+            return result.rowcount == 1
 
     def stats(self) -> dict[str, int]:
         with self._session() as session:

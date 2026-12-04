@@ -19,10 +19,11 @@
     </dl>
     <h3>本次允许读取的工具</h3>
     <div class="table-wrap">
-      <table class="data-table"><thead><tr><th>工具</th><th>方法 / 路径</th><th>副作用</th><th>Schema</th></tr></thead><tbody>
-      {% for tool in contracts %}<tr><td><strong>{{ tool.name }}</strong><small>{{ tool.id }}</small></td><td><span class="method {{ tool.method|lower }}">{{ tool.method }}</span> <code class="path">{{ tool.path }}</code></td><td><span class="risk {{ tool.side_effect }}">{{ tool.side_effect }}</span></td><td class="mono muted">{{ tool.schema_sha256[:10] }}…</td></tr>{% endfor %}
+      <table class="data-table"><thead><tr><th>工具 / 允许来源</th><th>方法 / 路径</th><th>副作用</th><th>Schema</th></tr></thead><tbody>
+      {% for tool in contracts %}<tr><td><strong>{{ tool.name }}</strong><small>{{ tool.id }}</small><small class="mono">来源：{{ source_roots.get(tool.id, [tool.source_pointer])|join(' · ') }}</small></td><td><span class="method {{ tool.method|lower }}">{{ tool.method }}</span> <code class="path">{{ tool.path }}</code></td><td><span class="risk {{ tool.side_effect }}">{{ tool.side_effect }}</span></td><td class="mono muted">{{ tool.schema_sha256[:10] }}…</td></tr>{% endfor %}
       </tbody></table>
     </div>
+    <p class="muted">resolve_pointer 仅能读取上述来源节点及其子节点；契约内实际引用的本地组件已列入同一范围，文档根、兄弟 operation 和未引用 components 均拒绝。</p>
     <form method="post" action="/app/ai/confirm/{{ confirmation.id }}">
       <input type="hidden" name="page_fingerprint" value="{{ config_fingerprint }}">
       <div class="actions"><button class="button primary" type="submit">确认并创建任务</button><a class="button quiet" href="/app/ai/new?revision_id={{ revision.id }}">返回修改</a></div>

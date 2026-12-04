@@ -135,8 +135,11 @@ def create_app(
         connection = revision.get("connection") or store.get_connection(revision["connection_id"])
         contracts = [item for item in store.list_contracts(revision["id"])
                      if item["id"] in set(confirmation["scope"])]
+        source_roots = {item["id"]: app.state.ai.source_scope(revision, item)
+                        for item in contracts}
         return render(request, "ai_confirm.html", confirmation=confirmation, revision=revision,
-                      connection=connection, contracts=contracts, config=app.state.ai.config_summary(),
+                      connection=connection, contracts=contracts, source_roots=source_roots,
+                      config=app.state.ai.config_summary(),
                       config_fingerprint=app.state.ai.config_fingerprint(), notice=notice,
                       error=error, status_code=status_code)
 
