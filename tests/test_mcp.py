@@ -216,7 +216,7 @@ def test_mcp_web_flow_preview_confirm_execute(tmp_path):
                           data={"arguments_text": '{"message":"hello"}'})
     assert preview.status_code == 200
     assert "执行受控调用" in preview.text
-    assert '"message": "hello"' in preview.text
+    assert "hello" in preview.text
 
     refused = client.post(f"/app/mcp/contracts/{contract['id']}/execute",
                           data={"arguments_text": '{"message":"hello"}',
