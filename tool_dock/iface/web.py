@@ -15,10 +15,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from tool_dock import __version__
 from tool_dock.adapters.db import create_all, make_engine, make_session_factory
+from tool_dock.adapters.mcp_http import McpHttpTransport
 from tool_dock.adapters.store import SqlStore
 from tool_dock.app.importer import CatalogImporter
+from tool_dock.app.mcp import McpService
 from tool_dock.app.runs import HttpxTransport, RunService
+from tool_dock.domain.canonical import canonical_hash
 from tool_dock.domain.catalog import ContractError
+from tool_dock.domain.mcp import McpArgumentError, McpError, validate_arguments
 from tool_dock.domain.requests import RequestBuildError, field_defs, parse_form, prepare_request, validate_values
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -46,6 +50,7 @@ def create_app(
     db_path: str | Path | None = None,
     transport: Any | None = None,
     store: SqlStore | None = None,
+    mcp_transport: Any | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Tool Dock", version=__version__, docs_url=None, redoc_url=None)
     if store is None:
@@ -58,6 +63,9 @@ def create_app(
     if transport is not None and not hasattr(transport, "send"):
         transport = HttpxTransport(transport=transport)
     app.state.runner = RunService(store, transport)
+    if mcp_transport is not None and not isinstance(mcp_transport, McpHttpTransport):
+        mcp_transport = McpHttpTransport(transport=mcp_transport)
+    app.state.mcp = McpService(store, mcp_transport)
     templates = Jinja2Templates(directory=str(TEMPLATES))
     templates.env.filters["pretty"] = _pretty
     templates.env.filters["short"] = _short
@@ -71,6 +79,21 @@ def create_app(
     def get_or_404(kind: str, value: Any) -> dict[str, Any]:
         if value is None:
             raise HTTPException(status_code=404, detail=f"{kind} not found")
+        return value
+
+    def get_mcp_contract(contract_id: str) -> dict[str, Any]:
+        item = get_or_404("MCP 工具", store.get_contract(contract_id))
+        if (item.get("connection") or {}).get("kind") != "mcp":
+            raise HTTPException(status_code=404, detail="MCP 工具 not found")
+        return item
+
+    def parse_arguments(text: str) -> dict[str, Any]:
+        try:
+            value = json.loads(text or "{}")
+        except ValueError as exc:
+            raise McpArgumentError(f"参数不是有效 JSON：{exc}") from exc
+        if not isinstance(value, dict):
+            raise McpArgumentError("参数必须是 JSON 对象")
         return value
 
     @app.exception_handler(StarletteHTTPException)
@@ -127,6 +150,8 @@ def create_app(
     @app.get("/app/connections/{connection_id}", response_class=HTMLResponse)
     def connection_detail(request: Request, connection_id: str) -> HTMLResponse:
         connection = get_or_404("连接", store.get_connection(connection_id))
+        if connection.get("kind") == "mcp":
+            return RedirectResponse(f"/app/mcp/{connection_id}", status_code=303)
         revisions = store.list_revisions(connection_id)
         return render(request, "connection_detail.html", connection=connection, revisions=revisions, error="")
 
@@ -146,6 +171,127 @@ def create_app(
             return render(request, "connection_detail.html", status_code=422,
                           connection=connection, revisions=revisions, error=str(exc))
         return RedirectResponse(f"/app/catalogs/{result.revision['id']}", status_code=303)
+
+    @app.get("/app/mcp/new", response_class=HTMLResponse)
+    def mcp_new(request: Request) -> HTMLResponse:
+        return render(request, "mcp_new.html", form={}, error="")
+
+    @app.post("/app/mcp/new", response_class=HTMLResponse)
+    def mcp_create(
+        request: Request,
+        name: str = Form(""),
+        endpoint: str = Form(""),
+        credential_header: str = Form(""),
+        credential_value: str = Form(""),
+    ) -> Response:
+        try:
+            result = app.state.mcp.discover(name, endpoint, credential_header, credential_value)
+        except (McpError, RequestBuildError) as exc:
+            return render(request, "mcp_new.html", status_code=422,
+                          form={"name": name, "endpoint": endpoint}, error=str(exc))
+        return RedirectResponse(f"/app/mcp/{result.connection['id']}", status_code=303)
+
+    @app.get("/app/mcp/{connection_id}", response_class=HTMLResponse)
+    def mcp_detail(request: Request, connection_id: str) -> HTMLResponse:
+        connection = get_or_404("MCP 服务", store.get_connection(connection_id))
+        if connection.get("kind") != "mcp":
+            raise HTTPException(status_code=404, detail="MCP 服务 not found")
+        revisions = store.list_revisions(connection_id)
+        latest = revisions[0] if revisions else None
+        tools = store.list_contracts(latest["id"]) if latest else []
+        return render(request, "mcp_detail.html", connection=connection, revisions=revisions,
+                      latest=latest, tools=tools, error="")
+
+    @app.post("/app/mcp/{connection_id}/refresh", response_class=HTMLResponse)
+    def mcp_refresh(
+        request: Request,
+        connection_id: str,
+        credential_header: str = Form(""),
+        credential_value: str = Form(""),
+    ) -> Response:
+        connection = get_or_404("MCP 服务", store.get_connection(connection_id))
+        if connection.get("kind") != "mcp":
+            raise HTTPException(status_code=404, detail="MCP 服务 not found")
+        try:
+            result = app.state.mcp.refresh(connection_id, credential_header, credential_value)
+        except (McpError, RequestBuildError) as exc:
+            revisions = store.list_revisions(connection_id)
+            latest = revisions[0] if revisions else None
+            tools = store.list_contracts(latest["id"]) if latest else []
+            return render(request, "mcp_detail.html", status_code=422, connection=connection,
+                          revisions=revisions, latest=latest, tools=tools, error=str(exc))
+        return RedirectResponse(f"/app/mcp/{result.connection['id']}", status_code=303)
+
+    @app.get("/app/mcp/contracts/{contract_id}", response_class=HTMLResponse)
+    def mcp_tool(request: Request, contract_id: str) -> HTMLResponse:
+        contract = get_mcp_contract(contract_id)
+        calls = store.list_mcp_calls(contract_id)
+        return render(request, "mcp_tool.html", contract=contract, calls=calls)
+
+    @app.get("/app/mcp/contracts/{contract_id}/call", response_class=HTMLResponse)
+    def mcp_call_form(request: Request, contract_id: str) -> HTMLResponse:
+        contract = get_mcp_contract(contract_id)
+        return render(request, "mcp_call.html", contract=contract, preview=None, arguments_text="{}",
+                      arguments_sha256="", error="", field_errors={})
+
+    @app.post("/app/mcp/contracts/{contract_id}/preview", response_class=HTMLResponse)
+    async def mcp_call_preview(request: Request, contract_id: str) -> Response:
+        contract = get_mcp_contract(contract_id)
+        form = dict(await request.form())
+        arguments_text = str(form.get("arguments_text", "{}"))
+        try:
+            arguments = parse_arguments(arguments_text)
+            errors = validate_arguments(contract["input_schema"], arguments)
+            if errors:
+                raise McpArgumentError("MCP 工具参数未通过 schema 校验", errors)
+        except McpArgumentError as exc:
+            return render(request, "mcp_call.html", status_code=422, contract=contract, preview=None,
+                          arguments_text=arguments_text, arguments_sha256="", error=str(exc),
+                          field_errors={item.get("field", ""): item["message"] for item in exc.errors})
+        arguments_json = json.dumps(arguments, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return render(request, "mcp_call.html", contract=contract,
+                      preview={"arguments": arguments, "arguments_json": arguments_json,
+                               "arguments_sha256": canonical_hash(arguments),
+                               "endpoint": contract["connection"]["base_url"],
+                               "protocol_version": (contract["connection"].get("meta") or {}).get("protocol_version", "")},
+                      arguments_text=arguments_json,
+                      arguments_sha256=canonical_hash(arguments), error="", field_errors={})
+
+    @app.post("/app/mcp/contracts/{contract_id}/execute", response_class=HTMLResponse)
+    def mcp_call_execute(
+        request: Request,
+        contract_id: str,
+        arguments_text: str = Form("{}"),
+        arguments_sha256: str = Form(""),
+        confirm: str = Form(""),
+        credential_header: str = Form(""),
+        credential_value: str = Form(""),
+    ) -> Response:
+        contract = get_mcp_contract(contract_id)
+        try:
+            arguments = parse_arguments(arguments_text)
+            errors = validate_arguments(contract["input_schema"], arguments)
+            if errors:
+                raise McpArgumentError("MCP 工具参数未通过 schema 校验", errors)
+        except McpArgumentError as exc:
+            return render(request, "mcp_call.html", status_code=422, contract=contract, preview=None,
+                          arguments_text=arguments_text, arguments_sha256="", error=str(exc),
+                          field_errors={item.get("field", ""): item["message"] for item in exc.errors})
+        if canonical_hash(arguments) != arguments_sha256:
+            return render(request, "mcp_call.html", status_code=400, contract=contract, preview=None,
+                          arguments_text=arguments_text, arguments_sha256="", error="参数在预览后发生变化，请重新预览。",
+                          field_errors={})
+        if confirm != "yes":
+            return render(request, "mcp_call.html", status_code=400, contract=contract, preview=None,
+                          arguments_text=arguments_text, arguments_sha256=arguments_sha256,
+                          error="请先勾选确认：MCP 调用会向外部服务发送参数。", field_errors={})
+        call = app.state.mcp.call(contract, arguments, credential_header, credential_value)
+        return RedirectResponse(f"/app/mcp/calls/{call['id']}", status_code=303)
+
+    @app.get("/app/mcp/calls/{call_id}", response_class=HTMLResponse)
+    def mcp_call_result(request: Request, call_id: str) -> HTMLResponse:
+        call = get_or_404("MCP 调用记录", store.get_mcp_call(call_id))
+        return render(request, "mcp_run.html", call=call)
 
     @app.get("/app/catalogs/{revision_id}", response_class=HTMLResponse)
     def catalog(request: Request, revision_id: str) -> HTMLResponse:

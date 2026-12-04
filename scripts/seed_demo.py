@@ -7,8 +7,10 @@ import os
 from pathlib import Path
 
 from tool_dock.adapters.db import create_all, make_engine, make_session_factory
+from tool_dock.adapters.mcp_http import McpHttpTransport
 from tool_dock.adapters.store import SqlStore
 from tool_dock.app.importer import CatalogImporter
+from tool_dock.app.mcp import McpService
 from tool_dock.app.runs import HttpxTransport, RunService
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +39,11 @@ def main() -> None:
     draft = store.create_draft(contract["id"], {"body": {"sku": "PINE", "quantity": 2}})
     runner = RunService(store, HttpxTransport())
     run = runner.execute(draft)
+    mcp = McpService(store, McpHttpTransport())
+    discovered = mcp.discover("Tool Dock Mock MCP", "http://127.0.0.1:8765/mcp")
+    mcp_contract = next(store.get_contract(item["id"]) for item in store.list_contracts(discovered.revision["id"])
+                        if item["name"] == "echo_message")
+    mcp_call = mcp.call(mcp_contract, {"message": "hello from Tool Dock"})
     payload = {
         "connection_id": first.connection["id"],
         "revision_v1": first.revision["id"],
@@ -46,6 +53,11 @@ def main() -> None:
         "run_id": run["id"],
         "status_code": run["status_code"],
         "validation": run["validation"]["state"],
+        "mcp_connection_id": discovered.connection["id"],
+        "mcp_revision_id": discovered.revision["id"],
+        "mcp_contract_id": mcp_contract["id"],
+        "mcp_call_id": mcp_call["id"],
+        "mcp_result_state": mcp_call["result_state"],
     }
     (ARTIFACTS / "demo.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(payload, ensure_ascii=False))

@@ -1,13 +1,18 @@
 # Tool Dock 页面合同
 
-下列为完整 Web 页面合同。0.2.0 已实现标「已实现」的 OpenAPI 路径；标「待接入」的 MCP、AI 和接入包页面当前只显示边界说明或尚无路由，不能当作已交截图。
+下列为完整 Web 页面合同。0.3.0 已实现标「已实现」的 OpenAPI 与 MCP 路径；标「待接入」的 AI 和接入包页面当前只显示边界说明或尚无路由，不能当作已交截图。
 
-| 页面 | 路径 | 本页主体/主动作 | 0.2.0 状态 |
+| 页面 | 路径 | 本页主体/主动作 | 0.3.0 状态 |
 | --- | --- | --- | --- |
 | 产品入口 | / | 展示真实工具契约与调试产物，开始导入 | 已实现 |
 | 工作区 | /app | 最近目录版本、未解决阻断、待续请求，继续具体对象 | 已实现 |
-| 连接库 | /app/connections | 区分 OpenAPI 文档与 MCP 连接，筛选/新增 | 已实现（仅 OpenAPI） |
-| 导入/连接 | /app/connections/new | 上传/粘贴有界文档或明确 MCP HTTP 地址，预览范围 | 已实现（仅文档） |
+| 连接库 | /app/connections | 区分 OpenAPI 文档与 MCP 连接，筛选/新增 | 已实现 |
+| 导入/连接 | /app/connections/new | 上传/粘贴有界文档或明确 MCP HTTP 地址，预览范围 | 已实现（文档） |
+| MCP 接入 | /app/mcp/new | 填写 Streamable HTTP 端点，发现 initialize/tools-list | 已实现 |
+| MCP 服务详情 | /app/mcp/{id} | 服务信息、工具目录、发现版本、刷新 | 已实现 |
+| MCP 工具详情 | /app/mcp/contracts/{id} | input/outputSchema、副作用、调用历史 | 已实现 |
+| MCP 调用 | /app/mcp/contracts/{id}/call | 参数 JSON、schema 校验、预览、确认后 tools/call | 已实现 |
+| MCP 结果 | /app/mcp/calls/{id} | 参数哈希、结果、outputSchema 校验、错误 | 已实现 |
 | 连接详情 | /app/connections/{id} | 版本时间线、来源、发现记录、更新 | 已实现 |
 | 工具目录 | /app/catalogs/{revision} | 名称/方法/认证/副作用/校验状态与标签筛选 | 已实现 |
 | 契约详情 | /app/contracts/{id} | schema 树、参数位置、来源 pointer、阻断解释 | 已实现 |

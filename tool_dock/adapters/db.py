@@ -45,6 +45,7 @@ class ConnectionRow(Base):
     kind = Column(String(24), nullable=False, default="openapi")
     base_url = Column(String(2048), nullable=False)
     source_hint = Column(String(255), nullable=False, default="")
+    meta = Column(JSON, nullable=True)
     created_at = Column(String(40), nullable=False, default=now_iso)
 
 
@@ -118,6 +119,28 @@ class TestRunRow(Base):
     duration_ms = Column(Integer, nullable=False, default=0)
     response_headers = Column(JSON, nullable=False, default=dict)
     response_body = Column(Text, nullable=False, default="")
+    validation = Column(JSON, nullable=False, default=dict)
+    error = Column(Text, nullable=False, default="")
+    created_at = Column(String(40), nullable=False, default=now_iso)
+
+
+class McpCallRow(Base):
+    __tablename__ = "mcp_calls"
+
+    id = Column(String(32), primary_key=True)
+    connection_id = Column(String(32), ForeignKey("connections.id"), nullable=False, index=True)
+    contract_id = Column(String(40), ForeignKey("tool_contracts.id"), nullable=False, index=True)
+    revision_id = Column(String(32), ForeignKey("spec_revisions.id"), nullable=False, index=True)
+    tool_name = Column(String(128), nullable=False)
+    protocol_version = Column(String(40), nullable=False, default="")
+    endpoint = Column(Text, nullable=False)
+    arguments_json = Column(Text, nullable=False, default="{}")
+    arguments_sha256 = Column(String(64), nullable=False)
+    result_state = Column(String(24), nullable=False, default="not_run")
+    is_error = Column(Integer, nullable=False, default=0)
+    duration_ms = Column(Integer, nullable=False, default=0)
+    result_json = Column(JSON, nullable=True)
+    response_text = Column(Text, nullable=False, default="")
     validation = Column(JSON, nullable=False, default=dict)
     error = Column(Text, nullable=False, default="")
     created_at = Column(String(40), nullable=False, default=now_iso)

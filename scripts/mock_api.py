@@ -41,8 +41,72 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/orders":
             self._send(201, {"id": "ORD-2", "sku": body.get("sku", ""), "quantity": body.get("quantity", 0),
                              "status": "open"})
+        elif self.path == "/mcp":
+            self._mcp(body)
         else:
             self._send(404, {"error": "not found"})
+
+    def _mcp(self, body: dict) -> None:
+        method = body.get("method")
+        request_id = body.get("id")
+        if method == "notifications/initialized":
+            self.send_response(202)
+            self.send_header("X-Mock-Server", "tool-dock")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if method == "initialize":
+            self._send(200, {"jsonrpc": "2.0", "id": request_id, "result": {
+                "protocolVersion": "2025-06-18",
+                "serverInfo": {"name": "Tool Dock Mock MCP", "version": "1.0.0"},
+                "capabilities": {"tools": {"listChanged": False}},
+            }})
+            return
+        if method == "tools/list":
+            self._send(200, {"jsonrpc": "2.0", "id": request_id, "result": {"tools": [
+                {
+                    "name": "echo_message",
+                    "description": "Echo a reviewed message",
+                    "inputSchema": {"type": "object", "required": ["message"],
+                                    "properties": {"message": {"type": "string", "description": "Text to echo"}},
+                                    "additionalProperties": False},
+                    "outputSchema": {"type": "object", "required": ["echo"],
+                                     "properties": {"echo": {"type": "string"}}},
+                    "annotations": {"readOnlyHint": True},
+                },
+                {
+                    "name": "append_note",
+                    "description": "Append a note in the mock service",
+                    "inputSchema": {"type": "object", "required": ["note"],
+                                    "properties": {"note": {"type": "string"}}},
+                    "outputSchema": {"type": "object", "required": ["note", "status"],
+                                     "properties": {"note": {"type": "string"}, "status": {"type": "string"}}},
+                    "annotations": {"destructiveHint": True},
+                },
+            ]}})
+            return
+        if method == "tools/call":
+            params = body.get("params") or {}
+            arguments = params.get("arguments") or {}
+            if params.get("name") == "echo_message":
+                self._send(200, {"jsonrpc": "2.0", "id": request_id, "result": {
+                    "content": [{"type": "text", "text": str(arguments.get("message", ""))}],
+                    "structuredContent": {"echo": str(arguments.get("message", ""))},
+                    "isError": False,
+                }})
+                return
+            if params.get("name") == "append_note":
+                self._send(200, {"jsonrpc": "2.0", "id": request_id, "result": {
+                    "content": [{"type": "text", "text": "note stored"}],
+                    "structuredContent": {"note": str(arguments.get("note", "")), "status": "stored"},
+                    "isError": False,
+                }})
+                return
+            self._send(200, {"jsonrpc": "2.0", "id": request_id,
+                             "error": {"code": -32601, "message": "unknown tool"}})
+            return
+        self._send(200, {"jsonrpc": "2.0", "id": request_id,
+                         "error": {"code": -32601, "message": "unknown method"}})
 
     def do_DELETE(self) -> None:
         if self.path.startswith("/v1/orders/"):

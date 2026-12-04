@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0.dev0
+
+- Added a bounded MCP Streamable HTTP client: initialize, notifications/initialized, paginated tools/list and confirmed tools/call.
+- Added JSON and SSE response decoding, MCP session headers, redirect rejection, timeout and 512 KiB response limits.
+- Added MCP connection discovery, versioned tool catalogs, inputSchema validation, outputSchema validation and separate MCP call records.
+- Added MCP service, tool, parameter preview, confirmation and result pages; credentials remain request-scoped and are not stored.
+- Added a mock MCP endpoint, behavior tests and four-width MCP UI evidence.
+- Live model abilities, BYOK settings and integration-bundle export remain pending.
+
 ## 0.2.0.dev0
 
 - Added SQLite/Alembic persistence for connections, source revisions, tool contracts, request drafts and test runs.

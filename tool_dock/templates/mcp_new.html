@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}接入 MCP 服务{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">NEW MCP SERVICE</p><h1>接入 MCP 服务</h1><p class="sub">通过 Streamable HTTP 执行 initialize、tools/list，把工具契约保存成可回访版本。发现阶段不会调用任何工具。</p></div>
+</div>
+{% if error %}<div class="alert error"><strong>发现未完成</strong><span>{{ error }}</span></div>{% endif %}
+<form class="two-col form-layout" method="post" action="/app/mcp/new">
+  <section class="card form-card">
+    <label class="field"><span>服务名称</span><input name="name" value="{{ form.get('name','') }}" placeholder="例如：订单 MCP · 本地" maxlength="160"><small>留空时使用服务端 serverInfo.name。</small></label>
+    <label class="field"><span>MCP 端点</span><input name="endpoint" value="{{ form.get('endpoint','') }}" placeholder="https://mcp.example.com/mcp" required><small>只允许 http(s)。不能内嵌凭据、查询串或片段；默认拒绝本机/私有网段，仅本地测试开关允许回环。</small></label>
+    <details class="credential-box"><summary>发现用临时凭据（可选，不保存）</summary>
+      <label class="field"><span>请求头名称</span><input name="credential_header" placeholder="Authorization"></label>
+      <label class="field"><span>凭据值</span><input name="credential_value" type="password" autocomplete="off" placeholder="Bearer …"></label>
+    </details>
+    <div class="form-actions"><button class="button primary" type="submit">连接并发现工具</button><a class="button quiet" href="/app/connections">取消</a></div>
+  </section>
+  <aside class="stack">
+    <section class="card note-card">
+      <p class="eyebrow">BOUNDED DISCOVERY</p>
+      <h2>这一步会做什么</h2>
+      <ul class="ticks">
+        <li>只发 JSON-RPC：initialize、notifications/initialized、tools/list</li>
+        <li>不跟随重定向，不使用环境代理，默认 10 秒超时</li>
+        <li>响应最多读取 512 KiB，工具最多 500 个、10 页</li>
+        <li>工具名、inputSchema、outputSchema 不合法会整次拒绝</li>
+      </ul>
+      <p class="muted">发现结果会存成 MCP 版本；同来源哈希不重复建版本。凭据只用于本次请求，不落库。</p>
+    </section>
+    <section class="card">
+      <p class="eyebrow">NEXT</p>
+      <h3>调用还要再确认</h3>
+      <p>工具详情页不直接执行。参数先按 inputSchema 校验，再进入执行前预览，勾选确认后才发送 tools/call。</p>
+    </section>
+  </aside>
+</form>
+{% endblock %}

@@ -138,6 +138,7 @@ h3 { font-size: 16px; line-height: 1.3; margin-bottom: 8px; }
 .method.post { background: #e9f8ef; color: #067647; }
 .method.put, .method.patch { background: #fff4df; color: #a15c00; }
 .method.delete { background: #ffefed; color: #b42318; }
+.method.mcp { background: #efeaff; color: #5b21b6; }
 .risk { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #eef2f6; color: #4b5d74; text-transform: uppercase; letter-spacing: .04em; }
 .risk.read { background: #e8f2ff; color: #175cd3; }
 .risk.write { background: var(--orange-soft); color: var(--orange); }

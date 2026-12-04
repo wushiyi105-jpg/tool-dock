@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}调用 {{ contract.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/mcp/{{ contract.connection.id }}">{{ contract.connection.name }}</a><span>/</span><a href="/app/mcp/contracts/{{ contract.id }}">{{ contract.name }}</a><span>/</span><span>调用</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">CONTROLLED CALL</p><h1>{{ '执行前预览' if preview else '填写工具参数' }}</h1><p class="sub">参数先按 inputSchema 校验；预览确认后才发送 tools/call。凭据只用于本次请求。</p></div>
+  <span class="version-chip">v{{ contract.revision.version }}</span>
+</div>
+{% if error %}<div class="alert error"><strong>未执行</strong><span>{{ error }}</span>{% if field_errors %}{% for field, message in field_errors.items() %}<span class="mono">{{ field or 'root' }}：{{ message }}</span>{% endfor %}{% endif %}</div>{% endif %}
+
+{% if preview %}
+<div class="preview-grid">
+  <section class="card">
+    <div class="request-line"><span class="method mcp">MCP</span><code class="url">{{ preview.endpoint }}</code></div>
+    <div class="preview-flags">
+      <span class="risk {{ contract.side_effect }}">{{ contract.side_effect }}</span>
+      <span class="badge subtle">tool {{ contract.name }}</span>
+      <span class="badge subtle">协议 {{ preview.protocol_version or '未记录' }}</span>
+      <span class="badge subtle">args {{ preview.arguments_sha256[:10] }}…</span>
+    </div>
+    <h3>将发送的参数</h3>
+    <pre class="code-block">{{ preview.arguments|pretty }}</pre>
+    <dl class="facts">
+      <dt>服务</dt><dd>{{ contract.connection.name }}</dd>
+      <dt>工具</dt><dd class="mono">{{ contract.name }}</dd>
+      <dt>端点</dt><dd class="mono">{{ preview.endpoint }}</dd>
+      <dt>参数哈希</dt><dd class="mono">{{ preview.arguments_sha256 }}</dd>
+    </dl>
+    <p class="muted">上面的参数哈希会随执行表单提交；参数在预览后变化会被拒绝。</p>
+  </section>
+  <aside class="stack">
+    <section class="card">
+      <p class="eyebrow">CONFIRM</p>
+      <h3>确认后才发网络</h3>
+      <p class="muted">调用会向外部 MCP 服务发送上方参数，并可能产生服务端副作用。</p>
+      <form method="post" action="/app/mcp/contracts/{{ contract.id }}/execute">
+        <input type="hidden" name="arguments_text" value="{{ preview.arguments_json }}">
+        <input type="hidden" name="arguments_sha256" value="{{ preview.arguments_sha256 }}">
+        <label class="check"><input type="checkbox" name="confirm" value="yes"><span>我确认服务、工具、参数与副作用，允许执行本次调用。</span></label>
+        <details class="credential-box"><summary>临时凭据（可选，不保存）</summary>
+          <label class="field"><span>请求头名称</span><input name="credential_header" placeholder="Authorization"></label>
+          <label class="field"><span>凭据值</span><input name="credential_value" type="password" autocomplete="off" placeholder="Bearer …"></label>
+        </details>
+        <button class="button primary full" type="submit">执行受控调用</button>
+      </form>
+    </section>
+    <section class="card note-card"><strong>记录会保存什么</strong><p>工具名、端点、参数、参数哈希、协议版本、耗时、结果与校验。原始凭据不写入记录。</p></section>
+  </aside>
+</div>
+{% else %}
+<form class="two-col form-layout" method="post" action="/app/mcp/contracts/{{ contract.id }}/preview">
+  <section class="card form-card">
+    <label class="field"><span>工具参数（JSON 对象）</span><textarea class="code-input" name="arguments_text" rows="18" spellcheck="false">{{ arguments_text }}</textarea><small>按上方契约的 inputSchema 校验。最大 256 KiB；只接受 JSON 对象。</small></label>
+    <div class="form-actions"><button class="button primary" type="submit">校验并预览</button><a class="button quiet" href="/app/mcp/contracts/{{ contract.id }}">取消</a></div>
+  </section>
+  <aside class="stack">
+    <section class="card">
+      <p class="eyebrow">INPUT SCHEMA</p>
+      <h3>必填字段</h3>
+      {% set required = contract.input_schema.get('required', []) %}
+      {% if required %}<p class="mono">{{ required|join(', ') }}</p>{% else %}<p class="muted">没有顶层必填字段。</p>{% endif %}
+      <details class="raw-block"><summary>查看 schema</summary><pre>{{ contract.input_schema|pretty }}</pre></details>
+    </section>
+    <section class="card note-card"><strong>两步执行</strong><p>本页只校验并生成预览，不发送 tools/call。下一步确认后才真正调用。</p></section>
+  </aside>
+</form>
+{% endif %}
+{% endblock %}

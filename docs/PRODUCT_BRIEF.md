@@ -4,7 +4,7 @@
 
 ## 当前基础与首版完整闭环
 
-当前已有原创 OpenAPI 3.1 JSON 子集编译器、CLI、种子与远端 CI 配置。完整产品尚待豆包实现，先读 BUILD_STATUS。CLI 导出 MCP tools/list 形状的 JSON，不代表 MCP 客户端或服务已经实现。
+当前已有原创 OpenAPI 3.1 JSON 子集编译器、版本化 SQLite 工作台、受控 HTTP 测试，以及 MCP Streamable HTTP 的发现与受控调用。完整产品尚待模型复核与接入包导出；先读 BUILD_STATUS。CLI 导出 MCP tools/list 形状的 JSON 只是静态形状，在线 MCP 入口在 Web 工作台。
 
 完整闭环：导入规格/发现工具 → 版本化目录 → 选择操作 → schema 与来源对照 → 准备请求 → 核对目标/参数/凭据/副作用 → 主动测试 → 保存请求/响应/校验记录 → 模型复核与接入说明 → 编辑、回访、导出。
 

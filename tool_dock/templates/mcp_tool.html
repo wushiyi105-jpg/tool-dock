@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_schema.html" import render_schema %}
+{% block title %}{{ contract.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/mcp/{{ contract.connection.id }}">{{ contract.connection.name }}</a><span>/</span><span>{{ contract.name }}</span></div>
+<div class="page-head">
+  <div>
+    <p class="eyebrow">MCP TOOL</p>
+    <h1><span class="method mcp">MCP</span> {{ contract.name }}</h1>
+    <p class="sub">{{ contract.description }}</p>
+  </div>
+  <a class="button primary" href="/app/mcp/contracts/{{ contract.id }}/call">填写参数并预览</a>
+</div>
+
+<div class="contract-grid">
+  <section class="card schema-card">
+    <div class="card-head"><div><p class="eyebrow">INPUT SCHEMA</p><h2>工具参数</h2></div><span class="mono muted">sha256 {{ contract.schema_sha256[:12] }}…</span></div>
+    <div class="schema-tree">{{ render_schema(contract.input_schema, 'arguments') }}</div>
+    <details class="raw-block"><summary>查看原始 JSON Schema</summary><pre>{{ contract.input_schema|pretty }}</pre></details>
+  </section>
+  <aside class="stack">
+    <section class="card">
+      <p class="eyebrow">TRACE</p>
+      <h3>来源与风险</h3>
+      <dl class="facts">
+        <dt>服务</dt><dd><a href="/app/mcp/{{ contract.connection.id }}">{{ contract.connection.name }}</a></dd>
+        <dt>端点</dt><dd class="mono">{{ contract.connection.base_url }}</dd>
+        <dt>协议</dt><dd class="mono">{{ (contract.connection.meta or {}).get('protocol_version') or '未记录' }}</dd>
+        <dt>发现版本</dt><dd>v{{ contract.revision.version }} · <span class="mono">{{ contract.revision.source_sha256[:12] }}…</span></dd>
+        <dt>副作用</dt><dd><span class="risk {{ contract.side_effect }}">{{ contract.side_effect }}</span> <span class="muted">{{ contract.side_effect_source }}</span></dd>
+      </dl>
+      <p class="muted">无论标注如何，执行页都要求再次确认。MCP annotations 只是服务端声明，不是安全保证。</p>
+    </section>
+    <section class="card">
+      <p class="eyebrow">OUTPUT SCHEMA</p>
+      {% if contract.response_schema %}
+      <p class="muted">优先校验 structuredContent；没有时尝试解析 JSON text content。</p>
+      <div class="schema-tree compact-tree">{{ render_schema(contract.response_schema, 'result') }}</div>
+      {% else %}
+      <p>该工具未声明 outputSchema。调用会记录结果，但不会声称结果结构正确。</p>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+
+<section class="section">
+  <div class="section-head"><div><p class="eyebrow">CALL HISTORY</p><h2>最近调用</h2></div><span class="muted">{{ calls|length }} 条</span></div>
+  {% if calls %}
+  <div class="table-wrap card">
+    <table class="data-table"><thead><tr><th>时间</th><th>结果</th><th>耗时</th><th>校验</th><th>参数哈希</th></tr></thead><tbody>
+    {% for call in calls %}
+      <tr><td><a href="/app/mcp/calls/{{ call.id }}">{{ call.created_at[:19] }}</a></td><td>{% if call.is_error %}<span class="status-pill bad">工具错误</span>{% elif call.error %}<span class="status-pill bad">传输错误</span>{% else %}<span class="status-pill good">完成</span>{% endif %}</td><td>{{ call.duration_ms }} ms</td><td>{{ call.validation.state }}</td><td class="mono">{{ call.arguments_sha256[:12] }}…</td></tr>
+    {% endfor %}
+    </tbody></table>
+  </div>
+  {% else %}
+  <div class="empty"><p>还没有调用记录。先填写参数、看预览，再勾选确认。</p><a class="button small" href="/app/mcp/contracts/{{ contract.id }}/call">开始调用</a></div>
+  {% endif %}
+</section>
+{% endblock %}

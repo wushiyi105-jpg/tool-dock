@@ -17,6 +17,7 @@
       <a href="/app" class="{{ 'active' if path == '/app' else '' }}">工作区</a>
       <a href="/app/connections" class="{{ 'active' if path.startswith('/app/connections') else '' }}">连接库</a>
       <a href="/app/connections/new" class="{{ 'active' if path == '/app/connections/new' else '' }}">导入契约</a>
+      <a href="/app/mcp/new" class="{{ 'active' if path.startswith('/app/mcp') else '' }}">MCP 服务</a>
       <a href="/app/me" class="{{ 'active' if path == '/app/me' else '' }}">个人主页</a>
       <a href="/app/settings" class="{{ 'active' if path.startswith('/app/settings') else '' }}">设置</a>
       <a href="/help" class="{{ 'active' if path == '/help' else '' }}">帮助</a>
@@ -32,12 +33,12 @@
       <button class="menu-button" type="button" data-menu aria-label="打开导航">菜单</button>
     </header>
     <div class="mobile-nav" data-mobile-nav>
-      <a href="/app">工作区</a><a href="/app/connections">连接库</a><a href="/app/connections/new">导入契约</a>
+      <a href="/app">工作区</a><a href="/app/connections">连接库</a><a href="/app/connections/new">导入契约</a><a href="/app/mcp/new">MCP 服务</a>
       <a href="/app/me">个人主页</a><a href="/app/settings">设置</a><a href="/help">帮助</a>
     </div>
     {% block content %}{% endblock %}
     <footer class="footer">
-      <span>Tool Dock 0.2 · 契约、请求与证据分开记录</span>
+      <span>Tool Dock 0.3 · 契约、请求与证据分开记录</span>
       <span>罗之之 · 15071889700</span>
     </footer>
   </main>

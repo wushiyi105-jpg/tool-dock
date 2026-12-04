@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}MCP 调用 · {{ call.id }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/mcp/{{ call.contract.connection.id }}">{{ call.contract.connection.name }}</a><span>/</span><a href="/app/mcp/contracts/{{ call.contract.id }}">{{ call.contract.name }}</a><span>/</span><span>{{ call.id }}</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">MCP CALL</p><h1>调用结果</h1><p class="sub"><span class="mono">{{ call.id }}</span> · {{ call.created_at[:19] }}</p></div>
+  <a class="button" href="/app/mcp/contracts/{{ call.contract.id }}/call">再调用一次</a>
+</div>
+{% set state = call.validation.state %}
+<div class="result-banner {{ 'bad' if call.error or state in ['error', 'fail', 'tool_error', 'invalid_result'] else ('warn' if state in ['no_schema', 'no_structured', 'not_run'] else 'good') }}">
+  {% if call.error %}
+    <strong>调用失败</strong><span>{{ call.error }}</span><span>{{ call.duration_ms }} ms</span>
+  {% else %}
+    <strong>{{ state }}</strong><span>{{ call.duration_ms }} ms</span><span>{{ call.validation.message }}</span>
+    {% if call.is_error %}<span class="status-pill bad">isError</span>{% endif %}
+  {% endif %}
+</div>
+<div class="run-grid">
+  <section class="card">
+    <p class="eyebrow">REQUEST</p>
+    <div class="request-line"><span class="method mcp">MCP</span><code class="url">{{ call.endpoint }}</code></div>
+    <dl class="facts">
+      <dt>服务</dt><dd>{{ call.contract.connection.name }}</dd>
+      <dt>工具</dt><dd class="mono">{{ call.tool_name }}</dd>
+      <dt>协议</dt><dd class="mono">{{ call.protocol_version or '未记录' }}</dd>
+      <dt>参数哈希</dt><dd class="mono">{{ call.arguments_sha256 }}</dd>
+    </dl>
+    <h3>参数</h3><pre class="code-block">{{ call.arguments_json|pretty }}</pre>
+  </section>
+  <section class="card">
+    <p class="eyebrow">RESULT</p>
+    {% if call.result_json is not none %}
+    <pre class="code-block response-body">{{ call.result_json|pretty }}</pre>
+    {% else %}
+    <p class="muted">没有可展示的结果。传输或协议错误会记录在上方。</p>
+    {% endif %}
+  </section>
+</div>
+<section class="card validation-card">
+  <div class="card-head"><div><p class="eyebrow">VALIDATION</p><h2>outputSchema 校验</h2></div><span class="status-pill {{ 'good' if state == 'pass' else ('warn' if state in ['no_schema', 'no_structured'] else 'bad') }}">{{ state }}</span></div>
+  <p>{{ call.validation.message }}</p>
+  {% if call.validation.errors %}
+  <div class="issue-list">{% for error in call.validation.errors %}<div class="issue blocking"><span class="issue-mark">!</span><div><code>{{ error.path or 'root' }}</code><p>{{ error.message }}</p></div></div>{% endfor %}</div>
+  {% endif %}
+  <p class="muted">通过 outputSchema 只说明返回结构匹配，不等于业务结果正确。凭据不写入本记录。</p>
+</section>
+{% endblock %}

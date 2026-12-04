@@ -203,7 +203,7 @@ def validate_values(schema: dict[str, Any], values: dict[str, Any]) -> list[dict
     return errors
 
 
-def _assert_safe_url(url: str) -> None:
+def assert_safe_url(url: str) -> None:
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"}:
         raise RequestBuildError("只允许 http 或 https 地址")
@@ -274,7 +274,7 @@ def prepare_request(
                 query_pairs.append((str(key), _query_value(item)))
     if query_pairs:
         url += "?" + urlencode(query_pairs, doseq=True)
-    _assert_safe_url(url)
+    assert_safe_url(url)
     headers: dict[str, str] = {"Accept": "application/json"}
     warnings: list[str] = []
     for key, value in (values.get("headers", {}) or {}).items():

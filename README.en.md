@@ -1,8 +1,8 @@
 # Tool Dock
 
-Traceable API contracts for model tools. Current version: **0.2.0.dev0 runnable workbench**.
+Traceable API contracts for model tools. Current version: **0.3.0.dev0 runnable workbench**.
 
-The workbench imports bounded OpenAPI 3.1 JSON or safe YAML, stores connection revisions, tool contracts, request drafts and test runs in SQLite, and builds schema-driven requests. A pre-flight page shows the final URL, source version, parameters, credential purpose and side effects. Controlled HTTP tests record redacted request/response evidence and validate declared 2xx JSON schemas. Live MCP discovery, the four model abilities and integration-bundle export remain in progress.
+The workbench imports bounded OpenAPI 3.1 JSON or safe YAML, stores connection revisions, tool contracts, request drafts and test runs in SQLite, and builds schema-driven requests. A pre-flight page shows the final URL, source version, parameters, credential purpose and side effects. Controlled HTTP tests record redacted request/response evidence and validate declared 2xx JSON schemas. A bounded MCP Streamable HTTP client supports initialize, tools/list and confirmed tools/call over JSON or SSE, with versioned discovery and separate call evidence. The four model abilities and integration-bundle export remain in progress.
 
 ```bash
 uv sync --locked --extra dev

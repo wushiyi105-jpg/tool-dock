@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ connection.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/connections">连接库</a><span>/</span><span>{{ connection.name }}</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">MCP SERVICE</p><h1>{{ connection.name }}</h1><p class="sub mono">{{ connection.base_url }}</p></div>
+  {% if tools %}<a class="button" href="/app/mcp/contracts/{{ tools[0].id }}">查看第一个工具</a>{% endif %}
+</div>
+{% if error %}<div class="alert error"><strong>刷新未完成</strong><span>{{ error }}</span></div>{% endif %}
+<div class="two-col">
+  <section class="stack">
+    <div class="section-head tight"><div><p class="eyebrow">TOOL CATALOG</p><h2>已发现工具</h2></div><span class="muted">{{ tools|length }} 个</span></div>
+    {% if tools %}
+    <div class="table-wrap card">
+      <table class="data-table roomy"><thead><tr><th>工具</th><th>副作用</th><th>参数</th><th>结果 schema</th></tr></thead><tbody>
+      {% for tool in tools %}
+        <tr>
+          <td><a class="strong-link" href="/app/mcp/contracts/{{ tool.id }}">{{ tool.name }}</a><small>{{ tool.description }}</small></td>
+          <td><span class="risk {{ tool.side_effect }}">{{ tool.side_effect }}</span><small>{{ tool.side_effect_source }}</small></td>
+          <td>{{ tool.input_schema.get('properties', {})|length }} 个顶层字段</td>
+          <td>{% if tool.response_schema %}<span class="status-pill good">有</span>{% else %}<span class="status-pill warn">未声明</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody></table>
+    </div>
+    {% else %}
+    <div class="empty"><h2>没有发现工具</h2><p>服务返回了空 tools 列表。可以刷新，或检查服务端是否声明 tools capability。</p></div>
+    {% endif %}
+
+    <section class="section">
+      <div class="section-head"><div><p class="eyebrow">VERSION TIMELINE</p><h2>发现版本</h2></div><span class="muted">{{ revisions|length }} 个</span></div>
+      {% for revision in revisions %}
+      <article class="revision-card {{ 'current' if loop.first else '' }}">
+        <div class="revision-head"><div><span class="version-chip">v{{ revision.version }}</span><strong>{{ revision.title }}</strong></div>{% if loop.first %}<span class="badge">最新</span>{% endif %}</div>
+        <div class="revision-meta">
+          <span>{{ revision.tool_count }} 个工具</span><span>MCP</span><span class="mono">{{ revision.source_sha256[:12] }}…</span><span>{{ revision.created_at[:19] }}</span>
+        </div>
+        <div class="actions"><a class="button small" href="/app/revisions/{{ revision.id }}/source">下载发现清单</a></div>
+      </article>
+      {% endfor %}
+    </section>
+  </section>
+  <aside class="stack">
+    <section class="card form-card">
+      <p class="eyebrow">REFRESH</p>
+      <h2>重新发现</h2>
+      <p class="muted">再次执行 initialize 与 tools/list；来源哈希相同会返回已有版本。</p>
+      <form method="post" action="/app/mcp/{{ connection.id }}/refresh">
+        <details class="credential-box"><summary>临时凭据（可选，不保存）</summary>
+          <label class="field"><span>请求头名称</span><input name="credential_header" placeholder="Authorization"></label>
+          <label class="field"><span>凭据值</span><input name="credential_value" type="password" autocomplete="off" placeholder="Bearer …"></label>
+        </details>
+        <button class="button primary full" type="submit">重新发现</button>
+      </form>
+    </section>
+    <section class="card">
+      <p class="eyebrow">SERVER</p>
+      <h3>服务信息</h3>
+      {% set meta = connection.meta or {} %}
+      <dl class="facts">
+        <dt>协议版本</dt><dd class="mono">{{ meta.get('protocol_version') or '未记录' }}</dd>
+        <dt>服务名称</dt><dd>{{ meta.get('server_info', {}).get('name') or '未记录' }}</dd>
+        <dt>服务版本</dt><dd>{{ meta.get('server_info', {}).get('version') or '未记录' }}</dd>
+        <dt>连接 ID</dt><dd class="mono">{{ connection.id }}</dd>
+        <dt>建立时间</dt><dd>{{ connection.created_at[:19] }}</dd>
+      </dl>
+      <details class="raw-block"><summary>查看 capabilities</summary><pre>{{ meta.get('capabilities', {})|pretty }}</pre></details>
+    </section>
+  </aside>
+</div>
+{% endblock %}

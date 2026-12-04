@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from dataclasses import asdict, dataclass
 from typing import Any
 
 from tool_dock.adapters.filesystem import decode_spec
+from tool_dock.domain.canonical import canonical_hash
 from tool_dock.domain.catalog import Catalog, ContractError, compile_contract
 from tool_dock.domain.requests import RequestBuildError, normalize_base_url
 
@@ -19,9 +19,7 @@ class ImportResult:
     duplicate: bool
 
 
-def canonical_hash(value: Any) -> str:
-    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+__all__ = ["CatalogImporter", "ImportResult", "canonical_hash"]
 
 
 class CatalogImporter:

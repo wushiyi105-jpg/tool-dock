@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from tool_dock.adapters.db import (
     ConnectionRow,
+    McpCallRow,
     RequestDraftRow,
     SpecRevisionRow,
     TestRunRow,
@@ -35,12 +36,22 @@ class SqlStore:
     def _session(self) -> Session:
         return self.sessions()
 
-    def create_connection(self, name: str, base_url: str, source_hint: str = "") -> dict[str, Any]:
-        row = ConnectionRow(id=_id("con_"), name=name, kind="openapi", base_url=base_url,
-                            source_hint=source_hint, created_at=now_iso())
+    def create_connection(self, name: str, base_url: str, source_hint: str = "",
+                          kind: str = "openapi", meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        row = ConnectionRow(id=_id("con_"), name=name, kind=kind, base_url=base_url,
+                            source_hint=source_hint, meta=meta or {}, created_at=now_iso())
         with self._session() as session, session.begin():
             session.add(row)
         return _row(row) or {}
+
+    def update_connection_meta(self, connection_id: str, meta: dict[str, Any]) -> dict[str, Any]:
+        with self._session() as session, session.begin():
+            row = session.get(ConnectionRow, connection_id)
+            if row is None:
+                raise KeyError(connection_id)
+            row.meta = meta
+            result = _row(row) or {}
+        return result
 
     def get_connection(self, connection_id: str) -> dict[str, Any] | None:
         with self._session() as session:
@@ -217,6 +228,29 @@ class SqlStore:
             ).scalars().all()
             return [_row(row) or {} for row in rows]
 
+    def create_mcp_call(self, payload: dict[str, Any]) -> dict[str, Any]:
+        row = McpCallRow(id=_id("mcp_"), created_at=now_iso(), **payload)
+        with self._session() as session, session.begin():
+            session.add(row)
+        return _row(row) or {}
+
+    def get_mcp_call(self, call_id: str) -> dict[str, Any] | None:
+        with self._session() as session:
+            row = session.get(McpCallRow, call_id)
+            item = _row(row)
+            if item is None:
+                return None
+            item["contract"] = self.get_contract(item["contract_id"])
+            return item
+
+    def list_mcp_calls(self, contract_id: str, limit: int = 8) -> list[dict[str, Any]]:
+        with self._session() as session:
+            rows = session.execute(
+                select(McpCallRow).where(McpCallRow.contract_id == contract_id)
+                .order_by(McpCallRow.created_at.desc()).limit(limit)
+            ).scalars().all()
+            return [_row(row) or {} for row in rows]
+
     def stats(self) -> dict[str, int]:
         with self._session() as session:
             return {
@@ -224,4 +258,5 @@ class SqlStore:
                 "revisions": session.execute(select(func.count()).select_from(SpecRevisionRow)).scalar_one(),
                 "contracts": session.execute(select(func.count()).select_from(ToolContractRow)).scalar_one(),
                 "runs": session.execute(select(func.count()).select_from(TestRunRow)).scalar_one(),
+                "mcp_calls": session.execute(select(func.count()).select_from(McpCallRow)).scalar_one(),
             }
