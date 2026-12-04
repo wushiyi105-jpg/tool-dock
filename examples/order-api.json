@@ -1,0 +1,41 @@
+{
+  "openapi": "3.1.1",
+  "info": {"title": "Order Workshop", "version": "1.0.0"},
+  "servers": [{"url": "https://orders.example.invalid/v1"}],
+  "security": [{"bearerAuth": []}],
+  "components": {
+    "securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}},
+    "schemas": {
+      "OrderDraft": {
+        "type": "object",
+        "properties": {"sku": {"type": "string"}, "quantity": {"type": "integer", "minimum": 1}},
+        "required": ["sku", "quantity"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "paths": {
+    "/orders": {
+      "get": {
+        "operationId": "listOrders",
+        "summary": "List orders with a bounded page size",
+        "parameters": [{"in": "query", "name": "limit", "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+        "responses": {"200": {"description": "Order list"}}
+      },
+      "post": {
+        "operationId": "createOrder",
+        "summary": "Create an order",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OrderDraft"}}}},
+        "responses": {"201": {"description": "Order created"}}
+      }
+    },
+    "/orders/{order_id}": {
+      "parameters": [{"in": "path", "name": "order_id", "required": true, "schema": {"type": "string"}}],
+      "delete": {
+        "operationId": "cancelOrder",
+        "summary": "Cancel an order; requires explicit user approval before execution",
+        "responses": {"204": {"description": "Order cancelled"}}
+      }
+    }
+  }
+}
