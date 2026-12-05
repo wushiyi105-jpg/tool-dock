@@ -3,7 +3,7 @@
 {% block content %}
 <div class="crumbs"><a href="/app/catalogs/{{ report.revision_id }}">{{ report.title }}</a><span>/</span><span>v{{ report.version }} 接入证据</span></div>
 <div class="page-head">
-  <div><p class="eyebrow">INTEGRATION / EVIDENCE BOARD</p><h1>每个工具，证据到哪一步</h1><p class="sub">{{ report.title }} · v{{ report.version }} · {{ report.kind|upper }} · <code>{{ report.source_sha256[:12] }}</code></p></div>
+  <div><p class="eyebrow">INTEGRATION / EVIDENCE BOARD</p><h1 class="evidence-heading">每个工具，证据到哪一步</h1><p class="sub">{{ report.title }} · v{{ report.version }} · {{ report.kind|upper }} · <code>{{ report.source_sha256[:12] }}</code></p></div>
   <a class="button quiet" href="/app/catalogs/{{ report.revision_id }}/readiness.json">下载证据清单</a>
 </div>
 <div class="evidence-overview">
