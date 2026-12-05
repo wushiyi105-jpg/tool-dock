@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}接入证据 · {{ report.title }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/app/catalogs/{{ report.revision_id }}">{{ report.title }}</a><span>/</span><span>v{{ report.version }} 接入证据</span></div>
+<div class="page-head">
+  <div><p class="eyebrow">INTEGRATION / EVIDENCE BOARD</p><h1>每个工具，证据到哪一步</h1><p class="sub">{{ report.title }} · v{{ report.version }} · {{ report.kind|upper }} · <code>{{ report.source_sha256[:12] }}</code></p></div>
+  <a class="button quiet" href="/app/catalogs/{{ report.revision_id }}/readiness.json">下载证据清单</a>
+</div>
+<div class="evidence-overview">
+  <div><span>当前版本工具</span><strong>{{ report.total }}</strong></div>
+  <div class="passed"><span>Schema 已验证</span><strong>{{ report.counts.schema_pass }}</strong></div>
+  <div><span>尚未测试</span><strong>{{ report.counts.untested }}</strong></div>
+  <div class="attention"><span>失败 / 待核对</span><strong>{{ report.counts.failed + report.counts.conflict + report.counts.unvalidated }}</strong></div>
+</div>
+{% if report.blocking_count %}<div class="alert warn"><strong>目录仍有 {{ report.blocking_count }} 个静态阻断项</strong><span>单个工具的测试不能解除整个目录的导出阻断。<a href="/app/catalogs/{{ report.revision_id }}">定位阻断项</a></span></div>{% endif %}
+<p class="evidence-notice">{{ report.notice }}</p>
+<form class="toolbar evidence-controls" method="get" role="search">
+  <label class="search"><span class="sr-only">搜索工具</span><input name="q" type="search" placeholder="工具名、方法或路径" value="{{ query }}"></label>
+  <label><span class="sr-only">证据状态</span><select name="state"><option value="">全部状态</option>{% for key, label in labels.items() %}<option value="{{ key }}" {% if selected_state == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <button class="button" type="submit">筛选</button><a href="/app/catalogs/{{ report.revision_id }}/readiness">清除</a>
+</form>
+<p class="muted" role="status">显示 {{ rows|length }} / {{ report.total }} 个工具</p>
+<div class="evidence-list">
+{% for tool in rows %}
+<article class="evidence-tool">
+  <div class="evidence-identity"><span class="method {{ tool.method|lower }}">{{ tool.method }}</span><h2><a href="{{ tool.href }}">{{ tool.name }}</a></h2><code>{{ tool.path }}</code><small>schema {{ tool.schema_sha256[:12] }} · {{ tool.source_pointer }}</small></div>
+  <div><span class="evidence-state {{ tool.state }}">{{ tool.label }}</span><p class="muted">{% if tool.created_at %}{{ tool.created_at[:19] }}{% else %}尚无当前版本的执行证据{% endif %}</p>{% for record in tool.records %}<a class="evidence-record" href="{{ record.href }}">查看实际记录 {{ record.id[:12] }} →</a>{% endfor %}</div>
+  <div class="evidence-action"><span class="risk {{ tool.side_effect }}">{{ tool.side_effect }}</span>{% if tool.manual_review %}<small>副作用需人工核对</small>{% endif %}<a class="button small quiet" href="{{ tool.action_href }}">{{ tool.next_action }}</a></div>
+</article>
+{% else %}
+<div class="empty"><h2>{{ '没有符合筛选条件的工具' if report.total else '当前版本没有可测试的工具' }}</h2><p>调整筛选，或回到目录查看导入与静态阻断项。</p><a href="/app/catalogs/{{ report.revision_id }}">返回目录</a></div>
+{% endfor %}
+</div>
+{% endblock %}

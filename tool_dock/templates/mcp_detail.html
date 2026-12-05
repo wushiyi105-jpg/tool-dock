@@ -4,7 +4,7 @@
 <div class="crumbs"><a href="/app/connections">连接库</a><span>/</span><span>{{ connection.name }}</span></div>
 <div class="page-head">
   <div><p class="eyebrow">MCP SERVICE</p><h1>{{ connection.name }}</h1><p class="sub mono">{{ connection.base_url }}</p></div>
-  {% if tools %}<a class="button" href="/app/mcp/contracts/{{ tools[0].id }}">查看第一个工具</a>{% endif %}
+  {% if tools %}<div class="actions"><a class="button" href="/app/catalogs/{{ tools[0].revision_id }}/readiness">接入证据板</a><a class="button quiet" href="/app/mcp/contracts/{{ tools[0].id }}">查看第一个工具</a></div>{% endif %}
 </div>
 {% if error %}<div class="alert error"><strong>刷新未完成</strong><span>{{ error }}</span></div>{% endif %}
 <div class="two-col">

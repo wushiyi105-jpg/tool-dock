@@ -21,6 +21,7 @@
 <div class="alert ok"><strong>静态检查通过</strong><span>生成参数 schema 未发现阻断项。静态通过不等于真实 HTTP 业务正确。</span></div>
 {% endif %}
 
+<div class="evidence-entry"><div><p class="eyebrow">TEST COVERAGE / THIS VERSION</p><h2>工具已经导入，哪些还缺验证？</h2><p>按工具核对真实 HTTP / MCP 记录、Schema 结果与下一步。</p></div><a class="button primary" href="/app/catalogs/{{ revision.id }}/readiness">打开接入证据板 →</a></div>
 <div class="toolbar">
   <label class="search"><span class="sr-only">筛选工具</span><input type="search" placeholder="筛选工具名、路径或方法" data-filter></label>
   <span class="muted">{{ revision.source_format|upper }} · SHA-256 {{ revision.source_sha256[:12] }}… · {{ revision.created_at[:19] }}</span>

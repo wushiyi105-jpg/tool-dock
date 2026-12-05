@@ -25,6 +25,8 @@ from tool_dock.app.importer import CatalogImporter
 from tool_dock.app.mcp import McpService
 from tool_dock.app.pack import build_pack, dumps as pack_json, pack_markdown
 from tool_dock.app.runs import HttpxTransport, RunService
+from tool_dock.app.readiness import build_readiness
+from tool_dock.domain.readiness import LABELS as EVIDENCE_LABELS
 from tool_dock.domain.ai import AiConfigError, AiTaskConflict
 from tool_dock.domain.canonical import canonical_hash
 from tool_dock.domain.catalog import ContractError
@@ -348,6 +350,30 @@ def create_app(
         result = store.latest_ai_result_for_revision(revision_id)
         return render(request, "catalog.html", revision=revision, connection=connection, tools=tools,
                       ai_result=result)
+
+    @app.get("/app/catalogs/{revision_id}/readiness", response_class=HTMLResponse)
+    def readiness_page(request: Request, revision_id: str, q: str = "", state: str = "") -> HTMLResponse:
+        try:
+            report = build_readiness(store, revision_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="catalog not found") from exc
+        if state and state not in EVIDENCE_LABELS:
+            raise HTTPException(status_code=422, detail="unknown evidence state")
+        query = q.strip()[:200]
+        rows = [row for row in report["tools"] if (not state or row["state"] == state)
+                and (not query or query.casefold() in
+                     f"{row['name']} {row['method']} {row['path']}".casefold())]
+        return render(request, "readiness.html", report=report, rows=rows, labels=EVIDENCE_LABELS,
+                      query=query, selected_state=state)
+
+    @app.get("/app/catalogs/{revision_id}/readiness.json")
+    def readiness_export(revision_id: str) -> Response:
+        try:
+            report = build_readiness(store, revision_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="catalog not found") from exc
+        return Response(json.dumps(report, ensure_ascii=False, indent=2), media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="tool-dock-evidence-{revision_id}.json"'})
 
     @app.get("/app/contracts/{contract_id}", response_class=HTMLResponse)
     def contract(request: Request, contract_id: str) -> HTMLResponse:

@@ -1,5 +1,10 @@
 # Build status
 
+## Focus candidate 0.5.0.dev0
+
+Codex-owned follow-up on accepted 4257e19; existing acceptance is retained as baseline. The evidence board, export and regression evidence are implemented on codex/product-focus-20261205; final CI identity is recorded in the portfolio focus review. No real provider key or local project test is used.
+
+
 版本 0.4.0.dev0。状态：在 0.3.0 的版本化目录、受控 HTTP 测试与 MCP 在线发现/调用之上，新增 BYOK 模型设置、判断/解释/生成/规划四项模型能力、确认/租约/预算/恢复与带来源的接入包导出；证据提交 `5601cc0` 的远端 CI `47315145293` 三 job 成功。不是整款完成或验收通过。
 
 ## 当前实现

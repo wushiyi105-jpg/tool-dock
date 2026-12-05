@@ -32,3 +32,7 @@
 目录使用结构化表格与工具行；参数使用字段编辑器和 schema 树；响应使用代码阅读器与逐字段错误。不能将所有页做成同一张万能表单。
 
 每条路由需可直接访问、刷新、回到上级；不存在对象 404、旧版本/冲突保留输入。手机分步围绕当前工具保持上下文，桌面和手机均显示版本/状态/下一步。四档真实 UI 证据在同提交 CI 生成，概念图不算运行截图。
+
+## 0.5 focus addition
+
+`/app/catalogs/{revision}/readiness`: current-version per-tool HTTP/MCP evidence board with server-side search and state filters. `/readiness.json` exports the exact same summary; linked from workspace, catalog and MCP service. No request or model call is made by viewing/exporting.

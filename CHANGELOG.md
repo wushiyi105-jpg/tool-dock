@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0.dev0 — focused product iteration
+
+- Add a version-bound HTTP/MCP evidence board, state/search filters, execution links and JSON export.
+- Keep latest failure, missing output schema, truncated responses and timestamp conflicts distinct from validated schemas; never label business readiness from HTTP status.
+- Add four-width browser and behavioral regressions plus a compact review artifact.
+
+
 ## 0.4.0.dev0
 
 - Added BYOK model settings for Chat Completions-compatible services; keys are Fernet-encrypted at rest and only masked hints are rendered.

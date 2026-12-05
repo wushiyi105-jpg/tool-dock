@@ -88,3 +88,14 @@ jobs:
         with:
           name: tool-dock-ui-evidence
           path: artifacts/
+      - name: Upload compact focus evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: focus-evidence
+          path: |
+            artifacts/ui/readiness-1280.png
+            artifacts/ui/readiness-360.png
+            artifacts/ui/mcp-readiness-1280.png
+            artifacts/integration-evidence.json
+          if-no-files-found: warn

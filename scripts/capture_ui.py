@@ -23,6 +23,8 @@ def main() -> None:
         ("workspace", "/app"),
         ("connections", "/app/connections"),
         ("catalog", f"/app/catalogs/{data['revision_id']}"),
+        ("readiness", f"/app/catalogs/{data['revision_id']}/readiness"),
+        ("mcp-readiness", f"/app/catalogs/{data['mcp_revision_id']}/readiness"),
         ("contract", f"/app/contracts/{data['contract_id']}"),
         ("request", f"/app/contracts/{data['contract_id']}/request"),
         ("run", f"/app/runs/{data['run_id']}"),
@@ -61,6 +63,22 @@ def main() -> None:
                     "errors": list(errors),
                 })
             context.close()
+        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = context.new_page()
+        evidence_path = f"/app/catalogs/{data['revision_id']}/readiness"
+        page.goto(base + evidence_path)
+        page.locator('input[name="q"]').fill("create_order")
+        page.get_by_role("button", name="筛选", exact=True).click()
+        assert page.locator(".evidence-tool").count() == 1
+        assert "create_order" in page.locator(".evidence-tool").inner_text()
+        exported = page.request.get(base + evidence_path + ".json")
+        assert exported.ok
+        evidence = exported.json()
+        assert evidence["revision_id"] == data["revision_id"]
+        assert sum(evidence["counts"].values()) == evidence["total"]
+        (ARTIFACTS / "integration-evidence.json").write_text(
+            json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
+        context.close()
         browser.close()
     (ARTIFACTS / "ui-flow.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     failed = [item for item in report if item["status"] != 200 or item["overflow"] or item["errors"]]
